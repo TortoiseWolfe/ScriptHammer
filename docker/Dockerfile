@@ -33,12 +33,14 @@ WORKDIR /app
 # fetched five times came back with the wrong sha256 three times, at full length. The
 # slim base has no certificates, so ca-certificates is the one package still fetched
 # over http; after it the sources switch to https (TLS rejects altered bytes) and
-# Acquire::Retries repeats a transfer that is cut short. The big install below then
-# goes over https.
+# Acquire::Retries repeats a transfer that is cut short. The grep fails the build if
+# the rewrite matched nothing (a base image with another sources layout), rather than
+# letting apt quietly go back to http. The big install below then goes over https.
 RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && grep -q 'https://deb.debian.org' /etc/apt/sources.list.d/debian.sources \
     && rm -rf /var/lib/apt/lists/*
 
 # Install system dependencies for Playwright browsers and development tools (requires root)
