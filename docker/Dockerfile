@@ -29,6 +29,18 @@ RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; \
 FROM base AS dev
 WORKDIR /app
 
+# apt over plain http is corrupted in transit on some networks (#1546): the same .deb
+# fetched five times came back with the wrong sha256 three times, at full length. The
+# slim base has no certificates, so ca-certificates is the one package still fetched
+# over http; after it the sources switch to https (TLS rejects altered bytes) and
+# Acquire::Retries repeats a transfer that is cut short. The big install below then
+# goes over https.
+RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install system dependencies for Playwright browsers and development tools (requires root)
 RUN apt-get update && apt-get install -y \
     git \
