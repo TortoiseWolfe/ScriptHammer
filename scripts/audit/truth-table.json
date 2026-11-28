@@ -26,7 +26,7 @@
       "test_evidence": ["AnimatedLogo.test.tsx", "SpinningLogo.test.tsx"],
       "wireframe_evidence": "none (animated-logo.svg is a logo animation, not a wireframe; it lives in docs/design/brand/)",
       "gaps": [],
-      "notes": "Logo components production-ready; wireframe regen pending."
+      "notes": "Logo components production-ready; the logo animation is a design asset, not a wireframe."
     },
     {
       "id": "000-landing-page",
