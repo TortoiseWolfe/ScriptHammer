@@ -24,7 +24,7 @@
         "src/components/atomic/SpinningLogo/"
       ],
       "test_evidence": ["AnimatedLogo.test.tsx", "SpinningLogo.test.tsx"],
-      "wireframe_evidence": "1 SVG (animated-logo.svg, shipping=false, needs-regen)",
+      "wireframe_evidence": "none (animated-logo.svg is a logo animation, not a wireframe; it lives in docs/design/brand/)",
       "gaps": [],
       "notes": "Logo components production-ready; wireframe regen pending."
     },
