@@ -76,9 +76,22 @@ fi
 
 # A free port, starting from the convention in CLAUDE.md and stepping past anything
 # already listening — including the primary checkout's dev server.
-port_free() {
-    ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
-}
+#
+# A port with a listener answers the connect at once. An unused port should answer
+# "refused" at once, but on WSL2 the refusal can fail to arrive and the connect then
+# waits out the system timeout: 142 seconds for ONE unused port, measured (#1489).
+# So the probe is bounded: no answer within a second means nothing is listening.
+# `timeout` is GNU coreutils; macOS lacks it by default, so without it the probe
+# runs unbounded as before (plain Linux and macOS refuse immediately).
+if command -v timeout >/dev/null 2>&1; then
+    port_free() {
+        ! timeout 1 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null
+    }
+else
+    port_free() {
+        ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+    }
+fi
 PORT=3002
 while ! port_free "$PORT"; do PORT=$((PORT + 1)); done
 
