@@ -14,11 +14,14 @@ describe('User Profile GET Contract', () => {
 
   beforeAll(async () => {
     // Sign in with pre-confirmed static test user
-    const { data } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: TEST_EMAIL,
       password: getTestPassword(),
     });
 
+    // Every check below runs as this user; a failed sign-in must stop here.
+    expect(error).toBeNull();
+    expect(data.user).not.toBeNull();
     testUserId = data.user!.id;
   });
 
@@ -36,7 +39,7 @@ describe('User Profile GET Contract', () => {
       .single();
 
     expect(error).toBeNull();
-    expect(data).toBeDefined();
+    expect(data).not.toBeNull();
     expect(data).toHaveProperty('id');
     expect(data).toHaveProperty('username');
     expect(data).toHaveProperty('display_name');
@@ -57,7 +60,8 @@ describe('User Profile GET Contract', () => {
 
     expect(error).toBeNull();
     expect(data?.id).toBe(testUserId);
-    expect(data?.username).toBeDefined(); // Static test user has username already set
+    expect(data?.username).not.toBeNull(); // Static test user has username already set
+    expect(data?.username).toBeTruthy();
   });
 
   it('should allow viewing all profiles for friend search (Feature 023)', async () => {
@@ -69,7 +73,7 @@ describe('User Profile GET Contract', () => {
       );
 
     expect(error).toBeNull();
-    expect(data).toBeDefined();
+    expect(data).not.toBeNull();
     expect(Array.isArray(data)).toBe(true);
 
     // Should return at least the current user's profile
@@ -100,7 +104,9 @@ describe('User Profile GET Contract', () => {
       .eq('id', fakeId)
       .single();
 
-    // Returns null because profile doesn't exist (not because of RLS)
+    // .single() on zero rows is PGRST116 ("no rows"). Asserting the code keeps
+    // this from passing on an unrelated failure (bad request, auth error).
     expect(data).toBeNull();
+    expect(error?.code).toBe('PGRST116');
   });
 });
