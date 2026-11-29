@@ -10,7 +10,7 @@
 <p align="center">
   <img
     src="./docs/architecture/architecture-simple.png"
-    alt="ScriptHammer architecture overview. Your code is built ahead of time by pnpm into a Next.js static export served from GitHub Pages, so there's no application server. In the browser, a React app with a service worker and local storage talks directly to a managed Supabase backend providing Postgres with Row-Level Security, auth, realtime, and file storage. Twelve Deno Edge Functions handle anything needing a secret, including payments, subscriptions, and email, and call out to Stripe, PayPal, and Resend, which webhook their results back."
+    alt="ScriptHammer architecture overview. Your code is built ahead of time by pnpm into a Next.js static export served from GitHub Pages, so there's no application server. In the browser, a React app with a service worker and local storage talks directly to a managed Supabase backend providing Postgres with Row-Level Security, auth, realtime, and file storage. The Deno Edge Functions handle anything needing a secret, including payments, subscriptions, and email, and call out to Stripe, PayPal, and Resend, which webhook their results back."
     width="900">
 </p>
 
@@ -308,11 +308,11 @@ The SPEC-041 through SPEC-064 queue that used to sit in this file has moved to t
 Still outstanding from that queue, as SpecKit prompts:
 
 ```
-/speckit.workflow SPEC-049: Group Service Implementation - Complete 8 unimplemented methods in src/services/messaging/group-service.ts: addMembers, getMembers, removeMember, leaveGroup, transferOwnership, upgradeToGroup, renameGroup, deleteGroup. These throw "Not implemented". Effort: 2-3 days.
+/speckit.specify SPEC-049: Group Service Implementation - Complete 8 unimplemented methods in src/services/messaging/group-service.ts: addMembers, getMembers, removeMember, leaveGroup, transferOwnership, upgradeToGroup, renameGroup, deleteGroup. These throw "Not implemented". Effort: 2-3 days.
 ```
 
 ```
-/speckit.workflow SPEC-058: Payment Security RLS - Implement payment table RLS policies in Supabase: payments table user isolation, subscriptions table RLS, admin access policies. Unblocks 25 E2E tests. Effort: 1-2 days.
+/speckit.specify SPEC-058: Payment Security RLS - Implement payment table RLS policies in Supabase: payments table user isolation, subscriptions table RLS, admin access policies. Unblocks 25 E2E tests. Effort: 1-2 days.
 ```
 
 </details>
