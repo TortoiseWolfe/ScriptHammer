@@ -223,19 +223,22 @@ describe('the @hosted lane split (#725)', () => {
 /**
  * THE MIRROR IMAGE: `@local-only` (#1510).
  *
- * Thirty tests cannot run on the hosted lane and used to be reported there as "30 skipped":
- * 27 admin tests that seed and delete data (the hosted backend is the shared project, #944)
+ * Thirty-one tests cannot run on the hosted lane and used to be reported there as "30 skipped":
+ * 28 admin tests that seed and delete data (the hosted backend is the shared project, #944)
  * and 3 that submit a real sign-in form (the hosted project is CAPTCHA-protected, #353).
+ * The 28th is the one #1522 added to admin-dashboard.spec.ts: it needs the throwaway admin
+ * that seedIsolatedAdmin() creates in that file's beforeAll, so it cannot run where seeding
+ * is refused, and it was tagged through the describe without anyone counting it.
  * Jonathan chose to tag them and leave them out of the hosted run rather than keep a
  * baseline of 30 skips (18 Nov 2026). They still run, and are counted, on the required
  * local lane, which does not exclude this tag.
  *
  * What can drift, and how each way fails silently:
  *
- *   - tag a 31st test       -> it silently stops running against real production data
+ *   - tag a 32nd test       -> it silently stops running against real production data
  *   - drop a tag            -> the hosted lane goes back to reporting skips, which the
  *                              verdict gate now fails
- *   - exclude the tag in e2e-local.yml -> the 30 run NOWHERE, every check stays green
+ *   - exclude the tag in e2e-local.yml -> the 31 run NOWHERE, every check stays green
  *   - drop the flag from one of the three hosted shard jobs -> that job's skips fail it
  */
 describe('the @local-only lane split (#1510)', () => {
@@ -243,7 +246,7 @@ describe('the @local-only lane split (#1510)', () => {
 
   // Specs where the tag sits on the top-level describe, so every test in the file carries it.
   const DESCRIBE_TAGGED = {
-    'tests/e2e/admin/admin-dashboard.spec.ts': 20,
+    'tests/e2e/admin/admin-dashboard.spec.ts': 21,
     'tests/e2e/admin/admin-user-pagination.spec.ts': 5,
     'tests/e2e/admin/admin-conversation-list.spec.ts': 2,
   };
@@ -257,7 +260,7 @@ describe('the @local-only lane split (#1510)', () => {
       'capture console output from message exchange',
     ],
   };
-  const EXPECTED_TOTAL = 30;
+  const EXPECTED_TOTAL = 31;
 
   const read = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
@@ -279,7 +282,7 @@ describe('the @local-only lane split (#1510)', () => {
     return out.sort();
   }
 
-  it('the tag is on exactly the thirty tests, no more and no fewer', () => {
+  it('the tag is on exactly the thirty-one tests, no more and no fewer', () => {
     let total = 0;
 
     for (const [rel, expected] of Object.entries(DESCRIBE_TAGGED)) {
@@ -351,7 +354,7 @@ describe('the @local-only lane split (#1510)', () => {
     for (const tokens of local)
       assert.ok(
         !tokens.includes(LOCAL_ONLY),
-        'e2e-local.yml excludes @local-only, so the thirty tests run nowhere'
+        'e2e-local.yml excludes @local-only, so the thirty-one tests run nowhere'
       );
   });
 
