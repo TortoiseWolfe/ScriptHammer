@@ -866,7 +866,7 @@ jobs:
           # Playwright tries to re-run setup with the matrix browser, which
           # fails because firefox/webkit shards don't install chromium.
           #
-          # --grep-invert='@local-only' (#1510): thirty tests (27 admin tests that seed and
+          # --grep-invert='@local-only' (#1510): thirty-one tests (28 admin tests that seed and
           # delete data, 3 that submit a real sign-in form) cannot run against the shared,
           # CAPTCHA-protected hosted project. They used to be listed here as "30 skipped".
           # They still run on the required local lane. The same flag is on the other two
