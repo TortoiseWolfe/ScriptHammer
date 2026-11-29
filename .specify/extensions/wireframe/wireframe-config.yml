@@ -7,7 +7,7 @@
 #
 #   1. Use the shared chrome via <use href> — do NOT inline header/footer
 #      rects. Canonical references (reference implementation at
-#      features/foundation/003-user-authentication/wireframes/01-registration-sign-in.svg):
+#      features/auth-oauth/013-oauth-messaging-password/wireframes/01-oauth-password-setup.svg):
 #        <use href="includes/header-desktop.svg#desktop-header" x="0" y="0"/>
 #        <use href="includes/footer-desktop.svg#site-footer"   x="0" y="640"/>
 #        <use href="includes/header-mobile.svg#mobile-header-group" x="0" y="0"/>
