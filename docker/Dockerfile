@@ -35,6 +35,9 @@ RUN apt-get update && apt-get install -y \
     curl \
     chromium \
     imagemagick \
+    # Named on purpose (#1490): 45 files in scripts/, package.json and .husky run
+    # python3. It used to arrive only as a dependency of another package here.
+    python3 \
     # Dependencies for Chromium, Firefox, and WebKit
     libnss3 \
     libnspr4 \
