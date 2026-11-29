@@ -175,6 +175,80 @@ describe('useUserProfile', () => {
     expect(result.current.profile).toBeNull();
   });
 
+  describe.each([
+    [
+      'returns an error',
+      () => ({ data: null, error: { code: '500', message: 'boom' } }),
+    ],
+    ['throws', () => Promise.reject(new Error('network down'))],
+  ])(
+    'when the next user signs in and their profile fetch %s (#1519)',
+    (_label, failure) => {
+      it("never hands out the previous user's profile, in any render", async () => {
+        mocks.single.mockResolvedValueOnce({
+          data: {
+            id: 'uA',
+            username: 'user-a',
+            display_name: 'User A',
+            avatar_url: null,
+            bio: null,
+            created_at: '',
+            updated_at: '',
+          },
+          error: null,
+        });
+        mocks.single.mockImplementationOnce(failure);
+
+        const seenForB: Array<string | null> = [];
+        mocks.user = { id: 'uA' };
+        const { result, rerender } = renderHook(() => {
+          const value = useUserProfile();
+          if (mocks.user?.id === 'uB') seenForB.push(value.profile?.id ?? null);
+          return value;
+        });
+        await waitFor(() => expect(result.current.profile?.id).toBe('uA'));
+
+        // B signs in on the same tab, without a reload, and B's fetch fails.
+        mocks.user = { id: 'uB' };
+        rerender();
+        await waitFor(() =>
+          expect(result.current.error).toBe('Failed to load profile')
+        );
+        expect(result.current.loading).toBe(false);
+
+        expect(result.current.profile).toBeNull();
+        // Not even in the render before the effect runs.
+        expect(seenForB.length).toBeGreaterThan(0);
+        expect(seenForB.every((id) => id === null)).toBe(true);
+      });
+    }
+  );
+
+  it("keeps the same user's profile on screen while a refetch is in flight", async () => {
+    mocks.user = { id: 'uA' };
+    mocks.single.mockResolvedValueOnce({
+      data: {
+        id: 'uA',
+        username: 'user-a',
+        display_name: null,
+        avatar_url: null,
+        bio: null,
+        created_at: '',
+        updated_at: '',
+      },
+      error: null,
+    });
+    mocks.single.mockReturnValueOnce(new Promise(() => {}));
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => expect(result.current.profile?.id).toBe('uA'));
+
+    act(() => {
+      void result.current.refetch();
+    });
+    expect(result.current.profile?.id).toBe('uA');
+  });
+
   it('is not loading when nobody is signed in', async () => {
     const { result } = renderHook(() => useUserProfile());
     await waitFor(() => expect(result.current.loading).toBe(false));
