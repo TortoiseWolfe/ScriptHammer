@@ -5,7 +5,13 @@
  * Fetches current user's profile from user_profiles table
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useRef,
+} from 'react';
 import { createLogger } from '@/lib/logger';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
@@ -39,8 +45,14 @@ export function useUserProfile(): UseUserProfileReturn {
 
   // The user id the hook is serving right now. A fetch that finishes after the
   // user changed must not write its result over the new user's state.
+  // Written in a layout effect, not during render: a render React throws away
+  // must not leave the ref pointing at an id that never committed (#1519). It
+  // runs before the passive effect below that starts the fetch.
   const currentUserId = useRef<string | null>(null);
-  currentUserId.current = user?.id ?? null;
+  const userId = user?.id ?? null;
+  useLayoutEffect(() => {
+    currentUserId.current = userId;
+  }, [userId]);
 
   const fetchProfile = useCallback(async () => {
     if (!user?.id) {
@@ -55,6 +67,10 @@ export function useUserProfile(): UseUserProfileReturn {
     const fetchedFor = user.id;
     setLoading(true);
     setError(null);
+    // A different user than the one the held profile belongs to: drop it now, so
+    // a failed fetch for this user cannot leave the previous user's row behind
+    // (#1519). A refetch for the same user keeps its profile on screen.
+    setProfile((held) => (held && held.id !== fetchedFor ? null : held));
 
     try {
       const supabase = createClient();
@@ -105,8 +121,12 @@ export function useUserProfile(): UseUserProfileReturn {
   // gone (#1514). Treat a user whose fetch has not finished as still loading.
   const awaitingFirstFetch = Boolean(user?.id) && settledFor !== user?.id;
 
+  // The row's id is the user's id. A held row for anyone else is never handed
+  // out, not even for the one render before the effect above clears it (#1519).
+  const ownProfile = profile && profile.id === user?.id ? profile : null;
+
   return {
-    profile,
+    profile: ownProfile,
     loading: loading || awaitingFirstFetch,
     error,
     refetch: fetchProfile,
