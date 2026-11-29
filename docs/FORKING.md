@@ -5,8 +5,9 @@ Complete guide to creating your own project from the ScriptHammer template.
 ## Quick Start (about 11 minutes)
 
 Measured by forking this template for real — the fork times on 2026-08-21, the rebrand
-figures re-measured on 2026-08-27. `rebrand.sh` is 71 seconds and rewrites 932 files; the
-rest is the cold Docker build. Add roughly another 17 minutes to reach a green build and
+figures re-counted on 2026-11-29 (two runs, one two-CPU container, 238 and 245 seconds).
+`rebrand.sh` is 245 seconds and rewrites 999 files, and its summary also reports 19
+renamed; the rest is the cold Docker build. Add roughly another 17 minutes to reach a green build and
 test suite. Going live on your own domain is longer and mostly third-party — see
 [FORK-CHECKLIST.md](FORK-CHECKLIST.md).
 
@@ -44,9 +45,13 @@ docker compose exec myproject git commit -m "Rebrand to MyProject"
 git push
 ```
 
+One thing to expect: the app manifest's `start_url` and `scope` use `/<project>/` for GitHub Pages,
+while the dev site serves at `/`. A dev server answering at `/` while the manifest says
+`/<project>/` is correct, not a bug.
+
 ## What the Rebrand Script Does
 
-The `scripts/rebrand.sh` script automates updating 932 files:
+The `scripts/rebrand.sh` script automates updating 999 files:
 
 | Category  | Changes                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------- |

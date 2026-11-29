@@ -21,7 +21,8 @@
 This is a real product, not a scaffold. It runs at [scripthammer.com](https://www.scripthammer.com/) with OAuth and email sign-in, Stripe and PayPal payments, end-to-end encrypted messaging, an admin surface, and an installable offline-capable app that meets WCAG AA.
 
 You can also fork it and build your own thing on top. Measured, by doing it: the rebrand
-script itself takes **71 seconds** and rewrites **932 files**, you have a rebranded fork in
+script itself takes **245 seconds** and rewrites **999 files** (re-counted 2026-11-29, in a
+two-CPU container), you have a rebranded fork in
 about **11 minutes**, and a
 green build and test suite in about **28**. Most of that is one cold `docker compose up`.
 
@@ -86,6 +87,12 @@ container, so Docker is all your own machine needs: the script needs Node.js and
 without it, and the container has it. The `&&` at each line end stops the block at the first line
 that fails. Keep your icon file inside the project folder, because the container sees nothing
 outside it.
+
+If you ran the rebrand outside the container and the script warned that it could not regenerate
+`public/opengraph-image.png`, your share card (the image Slack and LinkedIn show for your link)
+is gone and `/opengraph-image.png` answers 500. Regenerate it inside the container with
+`docker compose run --rm scripthammer node scripts/generate-og-image.mjs "Your Project Name"`,
+or put your own 1200x630 image at that path.
 
 **It will refuse to run until you decide about the app icons.** A rebrand substitutes strings, and a
 logo is not a string — so if nothing replaces the mark, every browser tab and every home-screen
