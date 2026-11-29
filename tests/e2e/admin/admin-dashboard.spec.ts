@@ -54,7 +54,7 @@ const BP = process.env.NEXT_PUBLIC_BASE_PATH || '';
 // the Node side via SUPABASE_ADMIN_URL (compose-internal supabase-kong:8000), the browser
 // side via NEXT_PUBLIC_SUPABASE_URL — so this file no longer restates that mapping (#121).
 
-test.describe('Admin Dashboard E2E', () => {
+test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
   // SKIP ON THE CAPABILITY, NOT ON `CI` (#914).
   //
   // This read `test.skip(!!process.env.CI, 'requires local Docker Supabase')`, which
@@ -182,6 +182,40 @@ test.describe('Admin Dashboard E2E', () => {
         return nums && nums.some((n) => parseInt(n) > 0);
       });
       expect(hasNonZero).toBe(true);
+    });
+
+    test('keeps an admin on /admin when the first admin-check requests are dropped', async ({
+      page,
+    }) => {
+      // A dropped request is "could not ask", not "not an admin". AdminGate used
+      // to read the failure as false and send the admin to / for good, which is
+      // the signed-out-looking page the sparkline flake kept landing on. The
+      // first three is_admin calls are dropped. The page makes two while it
+      // loads (the nav's and AdminGate's), so AdminGate's first call is always
+      // dropped, and so is its first retry. Its second retry gets the answer.
+      let calls = 0;
+      let dropped = 0;
+      await page.route('**/rest/v1/rpc/is_admin*', (route) => {
+        calls++;
+        if (dropped < 3) {
+          dropped++;
+          return route.abort('failed');
+        }
+        return route.continue();
+      });
+
+      await page.goto(`${BP}/admin`);
+
+      await expect(page.locator('[data-testid="admin-overview"]')).toBeVisible({
+        timeout: 15000,
+      });
+      // Still on /admin (the static export serves it with a trailing slash).
+      expect(new URL(page.url()).pathname).toMatch(
+        new RegExp(`^${BP}/admin/?$`)
+      );
+      // The control: requests really were dropped, and the check ran again.
+      expect(dropped).toBe(3);
+      expect(calls).toBeGreaterThan(3);
     });
 
     test('should display sparkline trend charts', async ({ page }) => {

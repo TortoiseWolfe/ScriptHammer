@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '../../helpers/real-supabase';
-import { TEST_EMAIL, TEST_PASSWORD } from '../../fixtures/test-user';
+import { TEST_EMAIL, getTestPassword } from '../../fixtures/test-user';
 
 describe('User Profile GET Contract', () => {
   const supabase = createClient();
@@ -16,7 +16,7 @@ describe('User Profile GET Contract', () => {
     // Sign in with pre-confirmed static test user
     const { data, error } = await supabase.auth.signInWithPassword({
       email: TEST_EMAIL,
-      password: TEST_PASSWORD,
+      password: getTestPassword(),
     });
 
     // Every check below runs as this user; a failed sign-in must stop here.

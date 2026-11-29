@@ -18,11 +18,13 @@ import {
 import { selectRenderer } from '@/twin/renderer-select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { resolveAvatarUrl } from '@/lib/avatar/resolve';
 import AvatarDisplay from '@/components/atomic/AvatarDisplay';
 import { useUnreadCount } from '@/hooks/useUnreadCount';
 import { AdminAuthService } from '@/services/admin/admin-auth-service';
 import { createClient } from '@/lib/supabase/client';
 import { useInstallPrompt, promptInstall } from '@/lib/pwa/install-prompt';
+import { HOUSE_BAND_PRESENT } from '@/extensions/house-band';
 
 /**
  * Open state plus the three ways a nav popover must close: Escape (returning
@@ -258,7 +260,11 @@ type NavEntry = NavLeaf | NavGroup;
 export function GlobalNav() {
   const pathname = usePathname();
   const { user, signOut } = useAuth();
-  const { profile } = useUserProfile();
+  const {
+    profile,
+    loading: profileLoading,
+    error: profileError,
+  } = useUserProfile();
   const unreadCount = useUnreadCount();
   const [theme, setTheme] = useState<string>('');
   // Shared with PWAInstall, so a tap on either install button uses the
@@ -280,7 +286,12 @@ export function GlobalNav() {
     }
     const supabase = createClient();
     const service = new AdminAuthService(supabase);
-    service.checkIsAdmin(user.id).then(setIsAdmin);
+    // checkIsAdmin throws when the request fails. Here that only means the admin
+    // link stays hidden; nothing is redirected from the nav.
+    service
+      .checkIsAdmin(user.id)
+      .then(setIsAdmin)
+      .catch(() => setIsAdmin(false));
   }, [user?.id]);
 
   // Theme management — read existing theme, don't overwrite ThemeScript's work.
@@ -378,10 +389,14 @@ export function GlobalNav() {
         { href: '/game', label: 'Game' },
         { href: '/payment-demo', label: 'Payments' },
         { href: '/schedule', label: 'Schedule' },
+        // The band page exists only in a build that has the band files copied in
+        // (see src/extensions/house-band.tsx), so the link does too.
         // `reload: true`: /band is a kid-safe route (no trackers). A full document
         // load is the strongest way in: nothing from the page you came from, such
         // as an analytics script that consent loaded, survives into it (#1408).
-        { href: '/band', label: 'Band', reload: true },
+        ...(HOUSE_BAND_PRESENT
+          ? [{ href: '/band', label: 'Band', reload: true }]
+          : []),
       ],
     },
     { href: '/themes', label: 'Themes' },
@@ -611,11 +626,14 @@ export function GlobalNav() {
                 panelClass="menu menu-sm absolute bg-base-100 rounded-box -right-2 z-[1] mt-3 w-48 max-w-[calc(100vw-4rem)] p-2 shadow sm:w-52"
                 icon={
                   <AvatarDisplay
-                    avatarUrl={
-                      profile?.avatar_url ||
-                      (user.user_metadata?.avatar_url as string) ||
-                      null
-                    }
+                    avatarUrl={resolveAvatarUrl(
+                      {
+                        profile,
+                        loading: profileLoading,
+                        error: profileError,
+                      },
+                      user.user_metadata?.avatar_url
+                    )}
                     displayName={profile?.display_name || user.email || 'User'}
                     size="sm"
                   />
