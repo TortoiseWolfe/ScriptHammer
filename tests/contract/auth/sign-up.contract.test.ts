@@ -13,6 +13,7 @@ import {
   waitForMessageTo,
 } from '../../e2e/utils/mailpit';
 import { hasSecondaryUser } from '../../fixtures/test-user';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('Supabase Auth Sign-Up Contract', () => {
   let supabase: ReturnType<typeof createClient>;
@@ -33,7 +34,7 @@ describe('Supabase Auth Sign-Up Contract', () => {
     'should accept valid email and password',
     async () => {
       const testEmail = `test-${Date.now()}@example.com`;
-      const testPassword = 'ValidPass123!';
+      const testPassword = TEST_PASSWORD;
 
       const { data, error } = await supabase.auth.signUp({
         email: testEmail,
@@ -52,7 +53,7 @@ describe('Supabase Auth Sign-Up Contract', () => {
     async () => {
       const { data, error } = await supabase.auth.signUp({
         email: 'not-an-email',
-        password: 'ValidPass123!',
+        password: TEST_PASSWORD,
       });
 
       expect(error).not.toBeNull();
@@ -81,14 +82,14 @@ describe('Supabase Auth Sign-Up Contract', () => {
       const { data: existing, error: createError } =
         await admin.auth.admin.createUser({
           email: testEmail,
-          password: 'ValidPass123!',
+          password: TEST_PASSWORD,
           email_confirm: true,
         });
       expect(createError).toBeNull();
 
       const { data, error } = await supabase.auth.signUp({
         email: testEmail,
-        password: 'ValidPass123!',
+        password: TEST_PASSWORD,
       });
 
       // This lane runs with confirmations on (conformance.yml sets
@@ -115,7 +116,7 @@ describe('Supabase Auth Sign-Up Contract', () => {
     async () => {
       const { data, error } = await supabase.auth.signUp({
         email: `test-${Date.now()}@example.com`,
-        password: 'ValidPass123!',
+        password: TEST_PASSWORD,
       });
 
       // A sign-up that returns no user must fail the test, not skip its checks.
@@ -138,7 +139,7 @@ describe('Supabase Auth Sign-Up Contract', () => {
       .slice(2)}@example.com`;
     const { data, error } = await supabase.auth.signUp({
       email,
-      password: 'ValidPass123!',
+      password: TEST_PASSWORD,
     });
 
     expect(error).toBeNull();

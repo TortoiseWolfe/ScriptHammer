@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, createServiceClient } from '../../helpers/real-supabase';
 import { TEST_EMAIL, getTestPassword } from '../../fixtures/test-user';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('User Profile UPDATE Contract', () => {
   let supabase: ReturnType<typeof createClient>;
@@ -119,7 +120,7 @@ describe('User Profile UPDATE Contract', () => {
     const { data: created, error: createError } =
       await admin.auth.admin.createUser({
         email: victimEmail,
-        password: 'ValidPass123!',
+        password: TEST_PASSWORD,
         email_confirm: true,
       });
     expect(createError).toBeNull();

@@ -9,11 +9,12 @@ import {
   getPasswordStrength,
   PasswordStrength,
 } from '@/lib/auth/password-validator';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('Password Validator', () => {
   describe('validatePassword', () => {
     it('should accept strong passwords', () => {
-      expect(validatePassword('ValidPass123!').valid).toBe(true);
+      expect(validatePassword(TEST_PASSWORD).valid).toBe(true);
       expect(validatePassword('Secure@2024').valid).toBe(true);
       expect(validatePassword('MyP@ssw0rd').valid).toBe(true);
     });
