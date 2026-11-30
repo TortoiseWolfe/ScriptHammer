@@ -517,14 +517,14 @@ VALUES
 
   ('prd-forge', 'product', 'Forge', 'The starter. Take it, ship it, keep it.',
    0, 'fixed', NULL, NULL, 'one_time', NULL,
-   '["Next.js 15 + React 19 + TypeScript","680+ tests, PWA, 34 themes","Auth, payments, encrypted messaging","MIT licensed, community support"]'::jsonb,
+   '["Next.js 15 + React 19 + TypeScript","2,400+ tests, PWA, 35 themes","Auth, payments, encrypted messaging","AGPL-3.0 licensed, community support"]'::jsonb,
    '{"purchasable":false,"external_url":"https://github.com/TortoiseWolfe/ScriptHammer"}'::jsonb, 10, true),
 
   ('prd-anvil', 'product', 'Anvil', 'A vertical, productized.',
    14900, 'fixed', NULL, NULL, 'one_time', NULL,
    '["One industry template (Roofer, HVAC, Plumber, Landscaper)","Copy, layout, and schema tuned for the trade","Lifetime updates to that pack"]'::jsonb,
    '{}'::jsonb, 20, false),  -- #1201: inactive until it delivers something. The licence
-                             -- bullet is gone for good: MIT already grants it, free.
+                             -- bullet is gone for good: the AGPL-3.0 licence already grants it, free.
 
   ('prd-foundry', 'product', 'Foundry', 'Every pack, and the ones not built yet.',
    4900, 'fixed', NULL, NULL, 'recurring', 'month',
