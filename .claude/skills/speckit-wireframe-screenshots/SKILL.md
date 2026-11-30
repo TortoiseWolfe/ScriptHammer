@@ -25,15 +25,14 @@ Accepts:
 
 - `--all` — every wireframe across all features
 - `--feature NNN` — one feature
-- `--svg NNN:NN` — one specific SVG (e.g. `002:01` → `specs/002-*/wireframes/01-*.svg`)
-- `--batch N` — process N features at a time
+- `--svg NNN:NN` — one specific SVG (e.g. `019:01` → `features/*/019-*/wireframes/01-*.svg`; a feature whose files are named `as-is-*` is reached with `--feature NNN`)
 - No args — current feature
 
 ## Capability check
 
 This command requires either:
 
-- **Python 3.9+** with `playwright` and `cairosvg`, OR
+- **Python 3.9+** with `playwright` (the script needs nothing else), OR
 - **Docker** with the screenshot container built
 
 If neither is available, output a graceful degradation message and stop:
@@ -46,7 +45,7 @@ This command requires Python 3.9+ with playwright installed,
 or Docker for containerized capture.
 
 To install Python dependencies:
-  pip install playwright cairosvg && playwright install chromium
+  pip install playwright && playwright install chromium
 
 To build Docker image:
   docker build -t speckit-wireframe-screenshots \
@@ -63,7 +62,7 @@ Alternative: /speckit.wireframe.review works without screenshots
 
 ```bash
 # Prefer Python (faster, simpler)
-if python3 -c "import playwright, cairosvg" 2>/dev/null; then
+if python3 -c "import playwright" 2>/dev/null; then
   MODE="python"
 elif command -v docker >/dev/null 2>&1; then
   MODE="docker"
@@ -113,7 +112,8 @@ python3 .specify/extensions/wireframe/scripts/screenshots.py [args]
 **Docker mode:**
 
 ```bash
-docker run --rm -v "$PWD:/work" -w /work \
+timeout 600 docker run --rm --cpus 2 --memory 4g \
+  --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
   speckit-wireframe-screenshots [args]
 ```
 
