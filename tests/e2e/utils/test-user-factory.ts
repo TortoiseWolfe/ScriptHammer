@@ -1827,8 +1827,12 @@ export async function injectSessionIntoPage(
  * `networkidle` on the throwaway pages spends its 30 s budget before the test
  * starts (#1521).
  *
- * The entry is written only when absent, so a token supabase-js refreshed or
- * cleared during the test is never overwritten by a reload.
+ * The entry is written once per tab, tracked by a sessionStorage marker, so a
+ * token supabase-js refreshed or cleared during the test is never overwritten
+ * by a reload. It is NOT keyed on "localStorage entry absent": every project
+ * except `setup` starts from a storageState that already holds the shared
+ * user's auth entry, so an absence check would never write the admin's
+ * session and the page would load as a non-admin.
  */
 export async function seedSessionBeforeLoad(
   page: Page,
@@ -1844,7 +1848,9 @@ export async function seedSessionBeforeLoad(
   await page.addInitScript(
     ({ key, s }) => {
       try {
-        if (localStorage.getItem(key) === null) {
+        const marker = `${key}:seeded`;
+        if (sessionStorage.getItem(marker) === null) {
+          sessionStorage.setItem(marker, '1');
           localStorage.setItem(
             key,
             JSON.stringify({
