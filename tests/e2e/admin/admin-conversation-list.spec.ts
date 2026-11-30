@@ -19,9 +19,10 @@
 
 import { test, expect } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { gotoAdminPage } from './admin-page';
 import {
   seedIsolatedAdmin,
-  injectSessionIntoPage,
+  seedSessionBeforeLoad,
   deleteTestUser,
   assertLocalBackend,
   type IsolatedAdmin,
@@ -35,8 +36,6 @@ import {
 import { STALE_THRESHOLD_MS } from '../../../src/components/organisms/AdminConversationList/AdminConversationList';
 
 // ADMIN_EMAIL / ADMIN_PASSWORD are gone with the shared-user sign-in they served (#914).
-
-const BP = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 // Local-only spec (skipped in CI). The Node test process reaches local Kong via
 // SUPABASE_ADMIN_URL (compose-internal supabase-kong:8000); the browser reaches
@@ -183,15 +182,14 @@ test.describe('Admin Conversation List E2E', { tag: '@local-only' }, () => {
   test.beforeEach(async ({ page }) => {
     // seedIsolatedAdmin() throws in beforeAll when it cannot seed; this only narrows the type.
     if (!admin) throw new Error('admin fixture was not seeded in beforeAll');
-    await injectSessionIntoPage(page, admin.session);
+    await seedSessionBeforeLoad(page, admin.session);
 
     // NAVIGATE. This file had no page.goto anywhere in it, and
-    // injectSessionIntoPage lands on `${basePath}/` because that is where it
+    // the old injectSessionIntoPage landed on `${basePath}/` because that is where it
     // writes the auth key — so every test here asserted admin selectors against
     // the HOME page and could only ever fail. It never showed, because the file
     // skipped on `CI`, and a skipped spec is a green spec (#914).
-    await page.goto(`${BP}/admin/messaging`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/messaging');
   });
 
   test('renders all five metadata column headers', async ({ page }) => {
