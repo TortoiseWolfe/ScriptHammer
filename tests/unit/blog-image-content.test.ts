@@ -40,7 +40,7 @@
  * @module tests/unit/blog-image-content.test
  */
 import { describe, it, expect } from 'vitest';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import sharp from 'sharp';
 
@@ -59,6 +59,9 @@ const RASTER = /\.(png|jpe?g)$/i;
 
 function rasterImages(dir: string): string[] {
   const out: string[] = [];
+  // rebrand.sh removes every removed post's image folder, and a fork that keeps
+  // only `hello-world` may be left with none (#1493).
+  if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...rasterImages(full));
@@ -91,7 +94,17 @@ describe('shipped blog images contain an image (#439)', () => {
   it('finds raster images to check', () => {
     // A sweep that silently measures nothing reads as a pass. #411 is the same
     // shape: a green gate that covered 4 of 43 routes.
-    expect(files.length).toBeGreaterThan(10);
+    //
+    // The floor follows what the repo ships rather than a fixed 10 (#1493): the
+    // template has a folder per post and needs 10 images; a rebranded fork keeps one
+    // post and may have no folders at all. Folders that exist but yield no image is
+    // the "measured nothing" case this guards.
+    const folders = existsSync(ROOT)
+      ? readdirSync(ROOT, { withFileTypes: true }).filter((e) =>
+          e.isDirectory()
+        ).length
+      : 0;
+    expect(files.length).toBeGreaterThanOrEqual(Math.min(10, folders));
   });
 
   it.each(files.map((f) => [relative(ROOT, f), f]))(
