@@ -1819,6 +1819,53 @@ export async function injectSessionIntoPage(
 }
 
 /**
+ * Authenticate a page as `session` BEFORE its first navigation: register an init
+ * script that writes Supabase's auth entry into localStorage on every document
+ * load, so the page the test goes to first already has the session when
+ * supabase-js initialises. {@link injectSessionIntoPage} needs a throwaway load
+ * of `/` plus a reload to do the same, and a spec that then waits for
+ * `networkidle` on the throwaway pages spends its 30 s budget before the test
+ * starts (#1521).
+ *
+ * The entry is written only when absent, so a token supabase-js refreshed or
+ * cleared during the test is never overwritten by a reload.
+ */
+export async function seedSessionBeforeLoad(
+  page: Page,
+  session: InjectableSession
+): Promise<void> {
+  const browserUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_ADMIN_URL ||
+    '';
+  const supabaseHost = new URL(browserUrl).hostname.split('.')[0];
+  const sbStorageKey = `sb-${supabaseHost}-auth-token`;
+
+  await page.addInitScript(
+    ({ key, s }) => {
+      try {
+        if (localStorage.getItem(key) === null) {
+          localStorage.setItem(
+            key,
+            JSON.stringify({
+              access_token: s.access_token,
+              refresh_token: s.refresh_token,
+              expires_at: s.expires_at,
+              expires_in: 3600,
+              token_type: 'bearer',
+              user: s.user,
+            })
+          );
+        }
+      } catch {
+        // Storage can be unavailable on about:blank; the real page's load retries.
+      }
+    },
+    { key: sbStorageKey, s: session }
+  );
+}
+
+/**
  * Mint an {@link InjectableSession} for an EXISTING user from its credentials.
  *
  * Uses {@link SIGN_IN_KEY} (service role), which GoTrue exempts from the

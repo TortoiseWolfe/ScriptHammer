@@ -22,9 +22,10 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { gotoAdminPage } from './admin-page';
 import {
   seedIsolatedAdmin,
-  injectSessionIntoPage,
+  seedSessionBeforeLoad,
   deleteTestUser,
   assertLocalBackend,
   type IsolatedAdmin,
@@ -37,9 +38,6 @@ import {
 } from '../../utils/local-backend';
 
 // ADMIN_EMAIL / ADMIN_PASSWORD are gone with the shared-user sign-in they served (#914).
-
-// Next.js basePath — empty in local dev, '/ScriptHammer' in CI/prod
-const BP = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 // Rows per page on /admin/users (PAGE_SIZE in src/app/admin/users/page.tsx).
 const PAGE_SIZE = 50;
@@ -155,14 +153,14 @@ test.describe('Admin User Pagination E2E', { tag: '@local-only' }, () => {
   test.beforeEach(async ({ page }) => {
     // seedIsolatedAdmin() throws in beforeAll when it cannot seed; this only narrows the type.
     if (!admin) throw new Error('admin fixture was not seeded in beforeAll');
-    await injectSessionIntoPage(page, admin.session);
-    await page.waitForLoadState('networkidle');
+    // Written before the page's first load, so the test's own goto is the only
+    // navigation (#1521).
+    await seedSessionBeforeLoad(page, admin.session);
   });
   test('should display pagination when more than PAGE_SIZE users exist', async ({
     page,
   }) => {
-    await page.goto(`${BP}/admin/users`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/users');
 
     const container = page.locator('[data-testid="admin-users"]');
     await expect(container).toBeVisible({ timeout: 15000 });
@@ -188,8 +186,7 @@ test.describe('Admin User Pagination E2E', { tag: '@local-only' }, () => {
     await expect(nextBtn).toBeEnabled();
   });
   test('should navigate to page 2 and update table rows', async ({ page }) => {
-    await page.goto(`${BP}/admin/users`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/users');
 
     const table = page.locator('[data-testid="user-table"]');
     await expect(table).toBeVisible({ timeout: 10000 });
@@ -216,8 +213,7 @@ test.describe('Admin User Pagination E2E', { tag: '@local-only' }, () => {
   });
 
   test('should search users and reset to page 1', async ({ page }) => {
-    await page.goto(`${BP}/admin/users`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/users');
 
     const table = page.locator('[data-testid="user-table"]');
     await expect(table).toBeVisible({ timeout: 10000 });
@@ -306,8 +302,7 @@ test.describe('Admin User Pagination E2E', { tag: '@local-only' }, () => {
     // paging are independent code paths (handleSearchChange vs handlePageChange
     // in admin/users/page.tsx) — this asserts both drive the table without
     // having to assume the seed has 51+ rows sharing a search substring.
-    await page.goto(`${BP}/admin/users`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/users');
 
     const table = page.locator('[data-testid="user-table"]');
     await expect(table).toBeVisible({ timeout: 10000 });
@@ -364,8 +359,7 @@ test.describe('Admin User Pagination E2E', { tag: '@local-only' }, () => {
   });
 
   test('should disable Next on last page', async ({ page }) => {
-    await page.goto(`${BP}/admin/users`);
-    await page.waitForLoadState('networkidle');
+    await gotoAdminPage(page, '/admin/users');
 
     const pagination = page.locator('[data-testid="user-pagination"]');
     await expect(pagination).toBeVisible({ timeout: 10000 });

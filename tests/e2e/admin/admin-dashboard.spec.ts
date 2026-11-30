@@ -25,9 +25,10 @@
 
 import { test, expect } from '@playwright/test';
 import { ADMIN_SECTIONS, ADMIN_SECTION_FLOOR } from '@/config/admin-sections';
+import { gotoAdminPage } from './admin-page';
 import {
   seedIsolatedAdmin,
-  injectSessionIntoPage,
+  seedSessionBeforeLoad,
   deleteTestUser,
   assertLocalBackend,
   type IsolatedAdmin,
@@ -50,7 +51,7 @@ import {
 const BP = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 // The Supabase client constants that used to live here are gone with the sign-in they
-// served. seedIsolatedAdmin() and injectSessionIntoPage() resolve their own endpoints —
+// served. seedIsolatedAdmin() and seedSessionBeforeLoad() resolve their own endpoints —
 // the Node side via SUPABASE_ADMIN_URL (compose-internal supabase-kong:8000), the browser
 // side via NEXT_PUBLIC_SUPABASE_URL — so this file no longer restates that mapping (#121).
 
@@ -159,16 +160,15 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
   test.beforeEach(async ({ page }) => {
     // seedIsolatedAdmin() throws in beforeAll when it cannot seed; this only narrows the type.
     if (!admin) throw new Error('admin fixture was not seeded in beforeAll');
-    // Derives the `sb-<host>-auth-token` key rather than guessing it, and reloads so
-    // AuthContext reads the session on init.
-    await injectSessionIntoPage(page, admin.session);
-    await page.waitForLoadState('networkidle');
+    // Derives the `sb-<host>-auth-token` key rather than guessing it. The session is
+    // written before the page's first load, so AuthContext reads it on init and the
+    // test's own goto is the only navigation (#1521).
+    await seedSessionBeforeLoad(page, admin.session);
   });
 
   test.describe('Overview Page', () => {
     test('should display stat cards with non-zero values', async ({ page }) => {
-      await page.goto(`${BP}/admin`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin');
 
       const overview = page.locator('[data-testid="admin-overview"]');
       await expect(overview).toBeVisible({ timeout: 15000 });
@@ -219,8 +219,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display sparkline trend charts', async ({ page }) => {
-      await page.goto(`${BP}/admin`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin');
 
       const overview = page.locator('[data-testid="admin-overview"]');
       await expect(overview).toBeVisible({ timeout: 15000 });
@@ -228,7 +227,10 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
       const charts = page.locator(
         'svg polyline, svg path, [data-testid*="trend"], [data-testid*="spark"]'
       );
-      await page.waitForTimeout(2000);
+      // Wait for the data, not a clock: the stat tiles render once it has arrived.
+      await expect(
+        page.locator('[data-testid^="stat-"]').first()
+      ).toBeVisible();
       const chartCount = await charts.count();
 
       // ALWAYS ASSERT. This was `if (chartCount === 0) { ... }`, and that branch is
@@ -247,8 +249,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should have working date range filter', async ({ page }) => {
-      await page.goto(`${BP}/admin`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin');
 
       const overview = page.locator('[data-testid="admin-overview"]');
       await expect(overview).toBeVisible({ timeout: 15000 });
@@ -264,9 +265,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
 
   test.describe('Payments Page', () => {
     test('should display payment statistics', async ({ page }) => {
-      await page.goto(`${BP}/admin/payments`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/payments');
 
       const statsSection = page
         .getByRole('heading', { name: /payment/i })
@@ -275,9 +274,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display provider breakdown table', async ({ page }) => {
-      await page.goto(`${BP}/admin/payments`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/payments');
 
       // BOTH BRANCHES ASSERT (#914). Previously the only expect sat inside the `if`, so an
       // unseeded database made this pass having measured nothing.
@@ -298,9 +295,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display payment trend chart', async ({ page }) => {
-      await page.goto(`${BP}/admin/payments`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/payments');
 
       const trendSection = page.getByText(/trend|daily|chart/i).first();
       const hasTrend = await trendSection
@@ -316,8 +311,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
 
   test.describe('Audit Trail Page', () => {
     test('should display authentication statistics', async ({ page }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin/audit');
 
       const statsHeading = page.getByRole('heading', {
         name: /authentication statistics/i,
@@ -339,8 +333,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display event log table with rows', async ({ page }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin/audit');
 
       const eventLogHeading = page.getByRole('heading', { name: /event log/i });
       await expect(eventLogHeading).toBeVisible({ timeout: 10000 });
@@ -354,9 +347,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should filter events by type', async ({ page }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/audit');
 
       // The control is part of the page, not of the data — assert it exists rather than
       // treating its absence as a reason to measure nothing (#914).
@@ -382,8 +373,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should sort event log columns', async ({ page }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin/audit');
 
       const eventsTable = page.locator('[data-testid="audit-events-table"]');
       await expect(eventsTable).toBeVisible({ timeout: 10000 });
@@ -406,9 +396,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     test('should display anomaly alerts when failed logins exist', async ({
       page,
     }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/audit');
 
       const anomalyHeading = page.getByRole('heading', {
         name: /anomaly alerts/i,
@@ -434,9 +422,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should show retention notice', async ({ page }) => {
-      await page.goto(`${BP}/admin/audit`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/audit');
 
       await expect(page.getByText(/audit logs are retained/i)).toBeVisible({
         timeout: 5000,
@@ -449,9 +435,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
   // this file pass and stay live.
   test.describe('Users Page', () => {
     test('should display users table with data', async ({ page }) => {
-      await page.goto(`${BP}/admin/users`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/users');
 
       const table = page.locator('table').first();
       await expect(table).toBeVisible({ timeout: 10000 });
@@ -461,9 +445,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
       expect(rowCount).toBeGreaterThan(0);
     });
     test('should sort users by column', async ({ page }) => {
-      await page.goto(`${BP}/admin/users`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/users');
 
       const table = page.locator('table').first();
       await expect(table).toBeVisible({ timeout: 10000 });
@@ -478,9 +460,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should search/filter users', async ({ page }) => {
-      await page.goto(`${BP}/admin/users`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/users');
 
       const searchInput = page
         .locator(
@@ -514,9 +494,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display activity badges', async ({ page }) => {
-      await page.goto(`${BP}/admin/users`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/users');
 
       const badges = page.locator('.badge');
       const badgeCount = await badges.count();
@@ -526,9 +504,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
 
   test.describe('Messaging Page', () => {
     test('should display messaging statistics', async ({ page }) => {
-      await page.goto(`${BP}/admin/messaging`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/messaging');
 
       const heading = page.getByRole('heading').first();
       await expect(heading).toBeVisible({ timeout: 10000 });
@@ -546,9 +522,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display top senders table', async ({ page }) => {
-      await page.goto(`${BP}/admin/messaging`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/messaging');
 
       // `.first()` matters: without it a second matching node trips Playwright strict mode
       // INSIDE the swallowed `.catch(() => false)`, turning a real error into a silent skip.
@@ -569,9 +543,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
     });
 
     test('should display volume trends', async ({ page }) => {
-      await page.goto(`${BP}/admin/messaging`);
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(3000);
+      await gotoAdminPage(page, '/admin/messaging');
 
       // The messaging admin page should render its main heading. Volume
       // trend charts depend on seed data range — covered by stat cards
@@ -583,8 +555,7 @@ test.describe('Admin Dashboard E2E', { tag: '@local-only' }, () => {
 
   test.describe('Navigation', () => {
     test('should navigate between all admin tabs', async ({ page }) => {
-      await page.goto(`${BP}/admin`);
-      await page.waitForLoadState('networkidle');
+      await gotoAdminPage(page, '/admin');
 
       const adminNav = page.locator('nav[aria-label="Admin navigation"]');
       await expect(adminNav).toBeVisible({ timeout: 10000 });
