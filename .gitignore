@@ -164,6 +164,10 @@ storybook-static/
 !.specify/extensions/*/scripts/
 !.specify/extensions/*/scripts/validate.py
 !.specify/extensions/*/scripts/inspect-wireframes.py
+# screenshots.py and its Dockerfile are ScriptHammer's own: upstream does not ship
+# them, and the screenshots skill points at both (#1485).
+!.specify/extensions/*/scripts/screenshots.py
+!.specify/extensions/*/scripts/Dockerfile
 # ScriptHammer-local patches to extension-shipped scripts. Extension update
 # will overwrite these; re-apply the diff from git log afterwards (or better,
 # upstream the change so it becomes the shipped version).

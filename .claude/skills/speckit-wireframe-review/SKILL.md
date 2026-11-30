@@ -35,7 +35,7 @@ Accepts:
 
 ### Step 1: Capture screenshots (optional, Tier-2)
 
-If Python + Docker available, run screenshot capture for richer visual review:
+If Python + Docker available, run screenshot capture for richer visual review (the `/speckit.wireframe.screenshots` skill has the Docker recipe if Python lacks `playwright`):
 
 ```bash
 python3 .specify/extensions/wireframe/scripts/screenshots.py $ARGUMENTS
