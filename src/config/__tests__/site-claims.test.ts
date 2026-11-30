@@ -100,6 +100,13 @@ describe('landing-page claims', () => {
       // the surface where a wrong number is read by someone deciding whether to
       // pay, so it belongs here more than the blog post does.
       'src/app/pricing/page.tsx',
+      // #1487: the same Forge bullet lives in three more places, and the seed
+      // is the one the live products table is built from. They all said
+      // "34 themes" while the page said 35, because this list only named the
+      // page. The paired it() below compares the seed to the page directly.
+      'supabase/migrations/20251006_complete_monolithic_setup.sql',
+      'docs/design/commerce/pricing-demo.html',
+      'docs/prp-docs/commerce-catalog-prd.md',
     ];
     // THE RULE: a count must sit ADJACENT to the qualifier it describes.
     //
@@ -159,6 +166,39 @@ describe('landing-page claims', () => {
         `"DaisyUI" — those are correct.\n\n` +
         wrong.join('\n')
     ).toEqual([]);
+  });
+
+  it('the seeded Forge bullets say what the pricing page says (#1487)', () => {
+    // The products table is seeded from the monolithic migration and the page
+    // is rendered from page.tsx, so each carries its own copy of the Forge
+    // feature list. The seed said "680+ tests, 34 themes, MIT licensed" while
+    // the page said "2,400+ tests, 35 themes, AGPL-3.0 licensed". Compare the
+    // two directly, with the page's ${THEME_COUNT} resolved, so either side
+    // moving alone fails here.
+    const root = process.cwd();
+    const seed = readFileSync(
+      join(root, 'supabase/migrations/20251006_complete_monolithic_setup.sql'),
+      'utf8'
+    );
+    const page = readFileSync(join(root, 'src/app/pricing/page.tsx'), 'utf8');
+
+    const seedRow = seed.match(/\('prd-forge'[\s\S]*?'(\[[^\n]*\])'::jsonb/);
+    expect(seedRow, 'prd-forge row not found in the seed').not.toBeNull();
+    const seedBullets: string[] = JSON.parse(seedRow![1]);
+
+    const pageBlock = page.match(
+      /sku: 'prd-forge'[\s\S]*?features: \[([\s\S]*?)\],\s*cta:/
+    );
+    expect(
+      pageBlock,
+      'prd-forge features not found in page.tsx'
+    ).not.toBeNull();
+    const pageBullets = [...pageBlock![1].matchAll(/(['`])(.+?)\1,/g)].map(
+      (m) => m[2].replace('${THEME_COUNT}', String(THEME_COUNT))
+    );
+
+    expect(pageBullets.length).toBeGreaterThan(0);
+    expect(seedBullets).toEqual(pageBullets);
   });
 
   it('the "2,400+ tests" claim is still a floor and not a boast', () => {
