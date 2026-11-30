@@ -170,6 +170,29 @@ filters do not offer facets nothing is filed under.
 The same asymmetry applies afterwards, whenever you write: **a post is not published until you
 run `pnpm generate:blog` and commit the index.** See the fork checklist for the details.
 
+### What your fork still carries, and how to remove it
+
+The rebrand swaps names, icons and the blog. It has no rule for the author's own pages, so a
+fresh fork still ships them, under your name, until you delete them. Each row is a page that
+describes the template author's own work, services or prices rather than the template.
+
+| What it is                                     | Where it lives                                                                                                                         | Remove with                                                                                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| A 3D model of Chattanooga (`/chatt`, `/twins`) | `public/twins` (about 51 MB), `src/twin`, `src/app/chatt`, `src/app/twins`, `public/chatt-atlas-og.jpg`, `public/chatt-diorama-og.jpg` | Delete those folders and files, then take `/chatt` and `/twins` out of any link or sitemap entry that names them |
+| A pricing page with the author's services      | `src/app/pricing`                                                                                                                      | Delete the folder, or replace the product entries in `src/app/pricing/page.tsx` with your own                    |
+| The product rows behind that page              | the `svc-*`, `prd-*` and `tip-jar` rows seeded in `supabase/migrations/20251006_complete_monolithic_setup.sql`                         | Edit the seed before you run it. A database that already has them needs a change you apply yourself              |
+| A terms page for those services                | `src/app/terms`                                                                                                                        | Delete it, or write your own terms in its place                                                                  |
+| A credits page                                 | `src/app/credits`                                                                                                                      | Delete it, or replace the credits with your own                                                                  |
+| Footer links to the author's other sites       | the `crudgames.com` and `geolarp.com` entries in `src/config/footer-links.ts`                                                          | Delete those two lines                                                                                           |
+
+**Leave the ScriptHammer credit and the source-code link alone.** Both carry `rebrand:keep` on
+purpose: the licence (AGPL-3.0) asks for them, and the next section explains the marker.
+
+The size is counted from tracked files with
+`git ls-tree -r -l HEAD public/twins | awk '{s+=$4} END{print s}'`; `scripts/__tests__/fork-carries-list.test.js`
+re-counts it and fails when this table drifts from the repository. A flag that removes all of
+this during the rebrand is a separate decision and does not exist yet.
+
 ### Keeping a string through a rebrand — `rebrand:keep`
 
 Put `rebrand:keep` in a comment **on the same line** as any string that must

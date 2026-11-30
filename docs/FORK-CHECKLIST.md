@@ -43,6 +43,7 @@ ScriptHammer ships with 999 files that reference its own name, theme, and Docker
   - Run `./scripts/rebrand.sh --help` for the full flag list.
 - **Full guide**: [`docs/FORKING.md` — Quick Start](FORKING.md#quick-start-5-minutes)
 - **Why it matters**: skipping this leaves your fork branded as "ScriptHammer" everywhere.
+- **What the script does not remove**: the template author's own pages (a 3D city, a pricing page, terms, credits, two footer links). Delete them before you publish; the list is in [`docs/FORKING.md` — What your fork still carries](FORKING.md#what-your-fork-still-carries-and-how-to-remove-it).
 
 ### 2. Create your Supabase project (~10 min)
 
