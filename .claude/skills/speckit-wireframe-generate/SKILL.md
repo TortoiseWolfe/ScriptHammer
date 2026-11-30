@@ -16,7 +16,7 @@ metadata:
 > - Config overrides: `.specify/extensions/wireframe/wireframe-config.yml`
 > - Sync script: `scripts/sync-wireframes.sh` (emits to `public/wireframes/`
 >   for the `/wireframes` Next.js route).
-> - Reference SVG: `features/foundation/003-user-authentication/wireframes/01-registration-sign-in.svg`
+> - Reference SVG: `features/auth-oauth/013-oauth-messaging-password/wireframes/01-oauth-password-setup.svg`
 
 # speckit.wireframe.generate
 
@@ -152,7 +152,10 @@ Each annotation group is anchored by a User Story from `spec.md`. The narrative 
 | Badge SC        | `#ea580c`                   |
 | Badge US        | `#0891b2`                   |
 
-Load the matching template from `.specify/extensions/wireframe/templates/{light,dark}-theme.svg`.
+This project ships no blank theme templates. Start from the committed reference for the theme:
+
+- Light (frontend): `features/auth-oauth/013-oauth-messaging-password/wireframes/01-oauth-password-setup.svg`
+- Dark (backend): `features/foundation/000-rls-implementation/wireframes/01-policy-architecture.svg`
 
 ---
 
@@ -242,15 +245,15 @@ BLOCKING CHECKS:
 
 ### Step 4: Generate
 
-Load the theme template:
+Load the reference SVG for the theme:
 
 ```bash
-cat .specify/extensions/wireframe/templates/light-theme.svg
+cat features/auth-oauth/013-oauth-messaging-password/wireframes/01-oauth-password-setup.svg
 # or
-cat .specify/extensions/wireframe/templates/dark-theme.svg
+cat features/foundation/000-rls-implementation/wireframes/01-policy-architecture.svg
 ```
 
-Build the SVG following the layout and rules above. Write to `specs/<feature>/wireframes/NN-<page-name>.svg`.
+Copy its `includes/` folder into your feature's `wireframes/` folder once (the SVGs pull the shared header and footer from it), then build the SVG following the layout and rules above, replacing the reference's content. Write to `specs/<feature>/wireframes/NN-<page-name>.svg`.
 
 ### Step 5: Validate (optional — requires Python)
 

@@ -135,7 +135,15 @@ RUN npx playwright install chromium firefox webkit \
 # causing EACCES when pnpm runs as node and tries to recreate .bin.
 # Mirrors the ce0e64d fix that originally landed for .next.
 # See: docs/interoffice/audits/2026-05-02-supabase-banner-audit.md (#69)
-RUN chown -R node:node /app/node_modules \
+#
+# The node_modules chown is NOT recursive (#1482). It used to be `chown -R`,
+# which walked every installed package file one at a time and printed nothing
+# for about 9 minutes -- and a new fork pays that twice, because the rebrand
+# renames the package and invalidates the image built to run it. The recursive
+# walk bought nothing: the final `COPY --from=deps --chown=node:node` below sets
+# the owner of every file inside, so the only thing that needs an owner here is
+# the mount point itself.
+RUN chown node:node /app/node_modules \
     && mkdir -p /app/.next \
     && chown -R node:node /app/.next
 

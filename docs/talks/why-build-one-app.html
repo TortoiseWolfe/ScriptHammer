@@ -632,7 +632,7 @@
     <h2>Three claims, and you get to check all of them</h2>
     <div class="g3 grid">
       <div class="plate stat">
-        <span class="n">71s</span><span class="l">to rebrand 932 files</span>
+        <span class="n">245s</span><span class="l">to rebrand 999 files</span>
       </div>
       <div class="plate stat">
         <span class="n">11m</span><span class="l">to a rebranded fork</span>
@@ -646,21 +646,21 @@
       2026-08-21, with a stopwatch. This slide used to claim &ldquo;0
       config&rdquo; and &ldquo;~6m to live&rdquo;. Both were wrong, and finding
       that out is why the rest of this deck changed. The rebrand figure was
-      re-measured on 2026-08-28, after the script learned to clear the
-      template&rsquo;s blog: its summary and git now agree on 932 paths, and the
-      run takes about seventy seconds rather than the fifteen this slide claimed
-      when the script was smaller &mdash; timed twice on the demo machine, once
-      on the host and once inside the container. The summary used to say 1002,
-      counting a file once per substitution pass, until #956.
+      re-counted on 2026-11-29: the script&rsquo;s own summary says 999 files
+      modified and 19 renamed, and the run took 245 seconds (238 on the run
+      before), timed twice inside a two-CPU container. Git sees 1,032 changed
+      paths over the same run, because it also counts the 83 blog posts the
+      script removes and the 13 files it adds. The 11 and 28 minute figures are
+      from the 2026-08-21 fork and were not re-timed.
     </p>
     <aside class="notes">
-      Three numbers, and you get to check every one of them live. About seventy
-      seconds to run the rebrand script, about eleven minutes to a rebranded
-      fork, and about twenty-eight minutes to a green build. I measured all
-      three rather than estimating them. The summary used to over-report — it
-      counted a file once per substitution pass — so the number on screen and
-      git's now agree, which they did not a week ago. If one is wrong today, you
-      will watch it be wrong.
+      Three numbers, and you get to check every one of them live. About four
+      minutes to run the rebrand script, about eleven minutes to a rebranded
+      fork, and about twenty-eight minutes to a green build. I measured them
+      rather than estimating them; the script figure was re-counted most
+      recently. The summary counts files it modifies, and git also counts the
+      blog posts removed, so the two differ. If one is wrong today, you will
+      watch it be wrong.
     </aside>
     <div class="rail"><span></span></div>
   </section>
@@ -1246,11 +1246,11 @@
           config/deployment.json</span
       ><br />
       <span class="c"
-        >&nbsp;&nbsp;Removed 15 template blog post(s); kept hello-world.md</span
+        >&nbsp;&nbsp;Removed 18 template blog post(s); kept hello-world.md</span
       ><br />
-      &nbsp;&nbsp;Files modified: <span class="hi">932</span><br />
+      &nbsp;&nbsp;Files modified: <span class="hi">999</span><br />
       &nbsp;&nbsp;Files renamed:&nbsp;&nbsp;<span class="hi">19</span><br />
-      &nbsp;&nbsp;Time elapsed:&nbsp;&nbsp;&nbsp;<span class="ok">71s</span>
+      &nbsp;&nbsp;Time elapsed:&nbsp;&nbsp;&nbsp;<span class="ok">245s</span>
     </div>
     <span class="cue">▶ run it · let the count scroll</span>
     <aside class="notes">
