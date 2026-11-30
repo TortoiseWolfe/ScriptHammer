@@ -6,5 +6,9 @@
  */
 import { randomUUID } from 'node:crypto';
 
+function randomPassword(): string {
+  return `Aa1!${randomUUID()}`;
+}
+
 export const TEST_PASSWORD: string =
-  process.env.TEST_USER_PRIMARY_PASSWORD || `Aa1!${randomUUID()}`;
+  process.env.TEST_USER_PRIMARY_PASSWORD || randomPassword();
