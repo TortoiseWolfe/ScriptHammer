@@ -72,9 +72,12 @@ def sql(q):
 NAME = r"(?:TEST_USER[A-Z_]*PASSWORD|[A-Z_]*ADMIN[A-Z_]*PASSWORD|SEED_[A-Z_]*PASSWORD|[A-Za-z_]*[Pp]assword|[A-Z_]*PASSWORD)"
 FORMS = (
     # quoted with ', " or a backtick (also after || and ??)
-    re.compile(NAME + r"""\s*(?:\|\||\?\?|=|:)\s*['"`]([^'"`\s${}]{8,})['"`]"""),
+    # (the name itself may be quoted too: "password": "value")
+    re.compile(NAME + r"""['"`]?\s*(?:\|\||\?\?|=|:)\s*['"`]([^'"`\s${}]{8,})['"`]"""),
     # unquoted NAME=value / NAME: value, value runs to whitespace or a comment
-    re.compile(NAME + r"""\s*[=:]\s*([^\s#'"`${}]{8,})"""),
+    re.compile(NAME + r"""['"`]?\s*[=:]\s*([^\s#'"`${}]{8,})"""),
+    # a value passed as the argument after the field name: fill('[name="password"]', 'value')
+    re.compile(NAME + r"""[^\n,]{0,6}['"`]\s*,\s*['"`]([^'"`\s${}]{8,})['"`]"""),
     # the migration seed: crypt('value', gen_salt('bf'))
     re.compile(r"""crypt\(\s*'([^'$\s]{8,})'\s*,\s*gen_salt"""),
 )
