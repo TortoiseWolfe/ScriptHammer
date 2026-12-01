@@ -49,14 +49,26 @@ for k in ("CI_SECRET_PRIMARY", "CI_SECRET_SECONDARY", "CI_SECRET_TERTIARY"):
         mask(os.environ[k])
 
 # 1. Which project does the service key belong to? Print the ref only.
-payload = SERVICE.split(".")[1]
-claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-key_ref = claims.get("ref")
-print(f"service key belongs to project ref: {key_ref}")
+parts = SERVICE.split(".")
+shape = "empty" if not SERVICE else ("jwt" if len(parts) == 3 else "not a jwt (new-format or other key)")
+print(f"service key shape: {shape}, length {len(SERVICE)}")
+key_ref = None
+if len(parts) == 3:
+    try:
+        payload = parts[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        key_ref = claims.get("ref")
+    except ValueError:
+        key_ref = None
+    print(f"service key belongs to project ref: {key_ref}")
 status, _ = call("GET", f"https://api.supabase.com/v1/projects/{REF}", {"Authorization": f"Bearer {TOKEN}"})
 print(f"management token can read project {REF}: HTTP {status}")
-if key_ref != REF or status != 200:
-    print("project ref mismatch or token cannot reach the project; stopping")
+# Whatever its shape, the key must be accepted by THIS project's admin API (a key from another project is refused).
+key_status, _ = call("GET", f"https://{REF}.supabase.co/auth/v1/admin/users?per_page=1",
+                     {"apikey": SERVICE, "Authorization": f"Bearer {SERVICE}"})
+print(f"service key accepted by project {REF} admin API: HTTP {key_status}")
+if (key_ref is not None and key_ref != REF) or status != 200 or key_status != 200:
+    print("project ref mismatch, or the token or the service key cannot reach the project; stopping")
     sys.exit(1)
 
 
