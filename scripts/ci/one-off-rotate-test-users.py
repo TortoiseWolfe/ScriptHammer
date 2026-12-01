@@ -7,7 +7,7 @@ never an email local part. Every candidate and every new password is masked befo
 
 Env: SUPABASE_ACCESS_TOKEN, SUPABASE_SERVICE_ROLE_KEY, EXPECT_REF, ROTATE ('true' to change passwords),
      INCLUDE_CI_USERS ('true' to also rotate users that hold a current CI secret value),
-     CI_SECRET_PRIMARY / _SECONDARY / _TERTIARY (the current repository secret values, compared by hash only).
+     CI_SECRET_PRIMARY / _SECONDARY / _TERTIARY (the current repository secret values; they are sent to the database as SQL literals over TLS and masked in the log).
 """
 import base64
 import json
@@ -136,6 +136,7 @@ if slots and matched:
         "select u.id::text as id, v.slot from auth.users u join (values "
         + ",".join(f"($q${v}$q$,'{n}')" for n, v in slots)
         + ") v(pw, slot) on u.encrypted_password = extensions.crypt(v.pw, u.encrypted_password)"
+        + " where u.encrypted_password like '$2%'"
     )
     for r in sql(q):
         ci_ids.setdefault(r["id"], []).append(r["slot"])

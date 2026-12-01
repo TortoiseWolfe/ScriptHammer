@@ -22,11 +22,13 @@ permissions:
 jobs:
   rotate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - name: Fetch pull request heads (public on GitHub, absent from a plain clone)
+        run: git fetch --quiet origin '+refs/pull/*/head:refs/remotes/pull/*' || echo "pull request refs not fetched"
       - name: Check and rotate
         env:
           EXPECT_REF: ozbdyopxmeqmwnfsmglp
