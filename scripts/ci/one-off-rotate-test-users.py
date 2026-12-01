@@ -35,7 +35,7 @@ def call(method, url, headers, body=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={**headers, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=300) as r:
             raw = r.read()
             return r.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
@@ -68,9 +68,15 @@ def sql(q):
     return rows
 
 
-# 2. Candidates: every password-looking assignment ever added in this repository's history.
-ASSIGN = re.compile(
-    r"""(?:TEST_USER[A-Z_]*PASSWORD|[A-Z_]*ADMIN[A-Z_]*PASSWORD|SEED_[A-Z_]*PASSWORD|[A-Za-z_]*[Pp]assword)\s*(?:\|\||\?\?|=|:)\s*['"]([^'"\s${}]{8,})['"]"""
+# 2. Candidates: every password-looking assignment (quoted, backtick, unquoted, crypt seed) ever added on any branch of this repository's history.
+NAME = r"(?:TEST_USER[A-Z_]*PASSWORD|[A-Z_]*ADMIN[A-Z_]*PASSWORD|SEED_[A-Z_]*PASSWORD|[A-Za-z_]*[Pp]assword|[A-Z_]*PASSWORD)"
+FORMS = (
+    # quoted with ', " or a backtick (also after || and ??)
+    re.compile(NAME + r"""\s*(?:\|\||\?\?|=|:)\s*['"`]([^'"`\s${}]{8,})['"`]"""),
+    # unquoted NAME=value / NAME: value, value runs to whitespace or a comment
+    re.compile(NAME + r"""\s*[=:]\s*([^\s#'"`${}]{8,})"""),
+    # the migration seed: crypt('value', gen_salt('bf'))
+    re.compile(r"""crypt\(\s*'([^'$\s]{8,})'\s*,\s*gen_salt"""),
 )
 out = subprocess.run(
     ["git", "log", "--all", "-p", "-G", r"[Pp]assword|PASSWORD", "--format=", "--", "."],
@@ -79,10 +85,11 @@ out = subprocess.run(
 cands = set()
 for line in out.splitlines():
     if line.startswith("+"):
-        for m in ASSIGN.finditer(line):
-            v = m.group(1)
-            if len(v) >= 10 and not v.startswith(("process", "env", "your", "Your", "<", "test-password-from")) and "$" not in v[:1]:
-                cands.add(v)
+        for form in FORMS:
+            for m in form.finditer(line):
+                v = m.group(1)
+                if len(v) >= 8 and not v.startswith(("process", "env", "your", "Your", "<", "test-password-from")):
+                    cands.add(v)
 cands = sorted(c for c in cands if "$q$" not in c and "\x00" not in c)
 for c in cands:
     mask(c)
@@ -97,13 +104,25 @@ total = sql("select count(*) as n from auth.users")[0]["n"]
 print(f"users in the project: {total}")
 
 # 3. Which users hold one of them (compared by bcrypt hash inside the database).
-match_sql = (
-    "select u.id::text as id, split_part(u.email,'@',2) as dom, lower(split_part(u.email,'@',2)) = any(array["
-    + ",".join(f"'{d}'" for d in TEST_DOMAINS)
-    + "]) as is_test from auth.users u join (values " + values(cands)
-    + ") v(pw) on u.encrypted_password = extensions.crypt(v.pw, u.encrypted_password) group by u.id, u.email order by u.id"
-) if cands else None
-matched = sql(match_sql) if match_sql else []
+BATCH = 40  # bcrypt costs ~50-100 ms per user and candidate pair; keep each query well inside the timeout
+
+
+def find_matches():
+    found = {}
+    for start in range(0, len(cands), BATCH):
+        q = (
+            "select u.id::text as id, split_part(u.email,'@',2) as dom, lower(split_part(u.email,'@',2)) = any(array["
+            + ",".join(f"'{d}'" for d in TEST_DOMAINS)
+            + "]) as is_test from auth.users u join (values " + values(cands[start:start + BATCH])
+            + ") v(pw) on u.encrypted_password = extensions.crypt(v.pw, u.encrypted_password)"
+            + " where u.encrypted_password like '$2%' group by u.id, u.email order by u.id"
+        )
+        for r in sql(q):
+            found[r["id"]] = r
+    return [found[k] for k in sorted(found)]
+
+
+matched = find_matches()
 
 # 4. Which of those hold a CURRENT repository secret value (rotating them would break the hosted lane).
 slots = [(n, os.environ.get(f"CI_SECRET_{n}")) for n in ("PRIMARY", "SECONDARY", "TERTIARY")]
@@ -120,6 +139,7 @@ if slots and matched:
 
 print(f"users holding a value from history: {len(matched)}")
 failed = 0
+attempted = set()
 for i, r in enumerate(matched, 1):
     slot = ci_ids.get(r["id"])
     note = f", holds the current CI secret value ({'/'.join(slot)})" if slot else ""
@@ -136,16 +156,20 @@ for i, r in enumerate(matched, 1):
                         {"apikey": SERVICE, "Authorization": f"Bearer {SERVICE}"}, {"password": new})
             verdict += "; rotated" if s == 200 else f"; rotation FAILED (HTTP {s})"
             failed += 0 if s == 200 else 1
+            attempted.add(r["id"])
     print(f"user {i} (@{r['dom']}): {verdict}")
 
 if ROTATE and matched and cands:
     # Proof that the old values are refused now: the same comparison must find nobody who was rotated.
-    again = {r["id"] for r in sql(match_sql)}
+    again = {r["id"] for r in find_matches()}
     for i, r in enumerate(matched, 1):
-        if r["id"] not in again:
+        if r["id"] not in attempted:
+            print(f"user {i}: not rotated on purpose, old value still accepted (needs a manual decision)")
+        elif r["id"] not in again:
             print(f"user {i}: old value no longer accepted: yes")
         else:
             print(f"user {i}: old value no longer accepted: NO")
+            failed += 1
 elif not matched:
     print("no match for any user")
 if not ROTATE:
