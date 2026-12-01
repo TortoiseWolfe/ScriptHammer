@@ -1,0 +1,40 @@
+# ONE-OFF (#1550). Finds hosted test users whose password is a value that once sat in this
+# repository's history and replaces it. Manual only, reports names and counts only, and is
+# deleted again by the pull request that follows its run. See scripts/ci/one-off-rotate-test-users.py.
+
+name: One-off rotate test users
+
+on:
+  workflow_dispatch:
+    inputs:
+      rotate:
+        description: 'true to change passwords; anything else is a dry run that changes nothing'
+        required: false
+        default: 'false'
+      include_ci_users:
+        description: 'true to also rotate users that hold a current CI secret value'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: read
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check and rotate
+        env:
+          EXPECT_REF: ozbdyopxmeqmwnfsmglp
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CI_SECRET_PRIMARY: ${{ secrets.TEST_USER_PRIMARY_PASSWORD }}
+          CI_SECRET_SECONDARY: ${{ secrets.TEST_USER_SECONDARY_PASSWORD }}
+          CI_SECRET_TERTIARY: ${{ secrets.TEST_USER_TERTIARY_PASSWORD }}
+          ROTATE: ${{ inputs.rotate }}
+          INCLUDE_CI_USERS: ${{ inputs.include_ci_users }}
+        run: python3 scripts/ci/one-off-rotate-test-users.py
