@@ -9,6 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createClient, createServiceClient } from '../../helpers/real-supabase';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('Account Deletion Contract', () => {
   let supabase: ReturnType<typeof createClient>;
@@ -40,7 +41,7 @@ describe('Account Deletion Contract', () => {
 
     const { data, error } = await admin.auth.admin.createUser({
       email: testEmail,
-      password: 'ValidPass123!',
+      password: TEST_PASSWORD,
       email_confirm: true,
     });
     expect(error).toBeNull();
@@ -49,7 +50,7 @@ describe('Account Deletion Contract', () => {
     const { data: signInData, error: signInError } =
       await supabase.auth.signInWithPassword({
         email: testEmail,
-        password: 'ValidPass123!',
+        password: TEST_PASSWORD,
       });
     expect(signInError).toBeNull();
     testAccessToken = signInData.session!.access_token;

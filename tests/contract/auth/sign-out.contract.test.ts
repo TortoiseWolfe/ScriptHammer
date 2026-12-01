@@ -10,10 +10,11 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createClient, createServiceClient } from '../../helpers/real-supabase';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('Supabase Auth Sign-Out Contract', () => {
   const admin = createServiceClient();
-  const testPassword = 'ValidPass123!';
+  const testPassword = TEST_PASSWORD;
   let supabase: ReturnType<typeof createClient>;
   let testEmail: string;
   let userId: string;

@@ -78,19 +78,19 @@ const supabase = createClient(
 // Sign up User A
 await supabase.auth.signUp({
   email: 'usera@test.com',
-  password: 'testpassword123',
+  password: process.env.TEST_USER_PRIMARY_PASSWORD!,
 });
 
 // Sign up User B (in new client or after signOut)
 await supabase.auth.signUp({
   email: 'userb@test.com',
-  password: 'testpassword123',
+  password: process.env.TEST_USER_PRIMARY_PASSWORD!,
 });
 
 // Sign in as User A
 await supabase.auth.signInWithPassword({
   email: 'usera@test.com',
-  password: 'testpassword123',
+  password: process.env.TEST_USER_PRIMARY_PASSWORD!,
 });
 
 // Query profiles - should only see User A's profile
