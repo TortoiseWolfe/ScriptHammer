@@ -143,7 +143,7 @@ matched = find_matches()
 slots = [(n, os.environ.get(f"CI_SECRET_{n}")) for n in ("PRIMARY", "SECONDARY", "TERTIARY")]
 slots = [(n, v) for n, v in slots if v]
 ci_ids = {}
-if slots and matched:
+if slots:  # always run: it is also the positive control for the comparison above
     q = (
         "select u.id::text as id, v.slot from auth.users u join (values "
         + ",".join(f"($q${v}$q$,'{n}')" for n, v in slots)
@@ -152,6 +152,8 @@ if slots and matched:
     )
     for r in sql(q):
         ci_ids.setdefault(r["id"], []).append(r["slot"])
+print(f"control: CI secret slots set: {len(slots)}; users whose password equals a current CI secret value: {len(ci_ids)} "
+      f"(slots: {','.join(sorted({s for v in ci_ids.values() for s in v})) or 'none'})")
 
 print(f"users holding a value from history: {len(matched)}")
 failed = 0
