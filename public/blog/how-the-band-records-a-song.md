@@ -89,6 +89,10 @@ For each song, the band's tooling writes three things:
 
 **Livello:** It does. The band's game reads Standard MIDI Files, type 0 or 1. You can import one, save it, edit it, play along with it and export it. Keyboard notes are recorded where you strike them. There is also a MIDI OUT bar that sends the band's notes to a synth you have connected, one channel per player, with Crash on channel 10. Mute and Solo apply to what goes out. It needs Web MIDI, which means Chrome or Edge on a computer.
 
+![The game's album composer. A piano-roll grid shows the bass part for Count Me In, with the key, the chords above each bar, a recording button and the list of band members on the left, each with a mute and a solo button.](/blog-images/how-the-band-records-a-song/composer-midi.webp)
+
+_The composer, open on Timber's bass line for Count Me In. This is where a MIDI part gets edited bar by bar._
+
 ## 📋 Stages four and five: check it, then record it
 
 **Quill:** Stage four sounds like homework.
@@ -120,6 +124,48 @@ The gate is zero flags, or each flag named as on purpose.
 **Quill:** And stage eight?
 
 **Livello:** The album. Every song gets the same eight stages, with Count Me In first, and the other songs wait until it passes. Each song ends as an eight-track MIDI and a MusicXML file, in one playlist.
+
+## 🎛️ From the audience seat: the stage and its four consoles
+
+**Quill:** All of that happens behind the curtain. What does a visitor see when they open the game?
+
+**Livello:** A stage with the eight robots on it, a crowd in front, and a console under the stage with four tabs: SOUND, LIGHTS, CAMERAS and EFFECTS. You do not need an account to look around. Press PLAY and the band plays Count Me In. Until you do, the LIGHTS, CAMERAS and EFFECTS tabs stay closed.
+
+![The game's stage in the browser. Eight robot musicians stand on a steampunk stage with a large clock behind them, a crowd in front, and a video screen on each side.](/blog-images/how-the-band-records-a-song/game-stage-playing.webp)
+
+**Quill:** Start with SOUND.
+
+**Livello:** One strip per band member, each with a volume slider, a reverb slider, and Mute and Solo buttons. Along the top are play, stop, the song name, tempo, a loop control, and buttons for My Album and the Composer. The MIDI OUT bar sits just under the progress line.
+
+![The SOUND console. Play and stop buttons, the song name Count Me In, a tempo slider at 94, and one strip for each band member with volume, reverb, mute and solo controls.](/blog-images/how-the-band-records-a-song/console-sound.webp)
+
+**Quill:** And LIGHTS?
+
+**Livello:** A light board, the same idea as in a real venue. There are faders for front, up, back and top lights, plus speed, haze, master, and red, green, blue and amber. Cues and a GO button let you step from one look to the next, and there is a LASER STOP button in red for when it is too much.
+
+![The LIGHTS console. A light board with faders for front, up, back and top lights, haze, master and colour, plus cues, a GO button and a red laser stop button.](/blog-images/how-the-band-records-a-song/console-lights.webp)
+
+**Quill:** The CAMERAS tab is the one I like.
+
+**Livello:** There are four cameras: wide stage, left side, right side and close-up. You tap one to put it in preview, then press TAKE to put it on air, the way a director does in a truck. Presets such as Full Stage, Hero Shot and Robot Focus set the zoom, pan and tilt for you. You can also pick one robot for the close-up camera.
+
+![The CAMERAS console. Four small camera views labelled wide stage, left side, right side and close-up, a row of presets, zoom, pan and tilt controls, and a TAKE button.](/blog-images/how-the-band-records-a-song/console-cameras.webp)
+
+Here is what the stage looks like through three of them.
+
+![The stage seen from camera 2, the left side, with a drum cymbal in the foreground, the guitarist in the middle and the synth table on the right.](/blog-images/how-the-band-records-a-song/camera-left-side.webp)
+
+![The stage seen from camera 3, the right side, with the singer, the drummer, the saxophone player and the synth player in a row.](/blog-images/how-the-band-records-a-song/camera-right-side.webp)
+
+![The stage seen from camera 4, the close-up, with the drummer, the singer holding a microphone and the synth player filling the frame.](/blog-images/how-the-band-records-a-song/camera-closeup.webp)
+
+**Quill:** Last tab.
+
+**Livello:** EFFECTS. A laser with a level and a colour choice, CO2 (carbon dioxide, the cold white jets at a concert) and confetti buttons, and a spotlight that follows whoever has the solo. There is also a chase for the lights that you can sync to the tempo or tap in yourself.
+
+![The EFFECTS console. A laser control, buttons to arm and fire CO2 and confetti, a spotlight section with one button per band member, and a chase control with speed and sync.](/blog-images/how-the-band-records-a-song/console-effects.webp)
+
+_All of these screenshots were taken from the live game, not signed in, on 3 December._
 
 ## 🗳️ Vote before it closes
 
