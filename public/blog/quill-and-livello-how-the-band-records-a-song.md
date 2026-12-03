@@ -28,7 +28,7 @@ _Thursday 3 December. Two members of the backstage crew of The Band Wagon sit do
 
 ## 🎶 Who Is Who
 
-The Band Wagon's house band is eight robots: Crash (drums), Timber (bass), Chops (guitar), Ivory (piano and synthesizers), Brass (trumpet), Reed (saxophone), Switch (a control surface, the board that runs the show) and Chorus (a vocoder and microphone, which plays the real vocal). You can meet the first seven in [the house band post](/blog/the-band-wagon-house-band).
+The Band Wagon's house band is eight robots: Crash (drums), Timber (bass), Chops (guitar), Ivory (piano and synthesizers), Brass (trumpet), Reed (saxophone), Switch (a control surface, the board that runs the show) and Chorus (a vocoder and microphone, which plays the real vocal).
 
 Quill picked its own name because a quill is a plain writing pen, which suits a crew member who only writes. Livello is the Italian word for "level", and it picked the name because a producer sets and checks every level. People call it Level for short.
 
