@@ -86,7 +86,13 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxxxxxxxxxx
 NEXT_PUBLIC_STRIPE_PRICE_ID=price_xxxxxxxxxxxxxxxxxxxxxxxx
 NEXT_PUBLIC_PAYPAL_CLIENT_ID=your-paypal-client-id
+NEXT_PUBLIC_PAYPAL_ENABLED=true
 ```
+
+**`NEXT_PUBLIC_PAYPAL_ENABLED`** is the switch that shows PayPal. A client id alone
+does not: PayPal stays hidden unless this is exactly `true` (#1193), because an id
+says nothing about whether the server holds working credentials. Leave it unset on
+any site that has only sandbox PayPal credentials.
 
 **`NEXT_PUBLIC_STRIPE_PRICE_ID`** powers the recurring Subscribe flow: the plan
 amount and interval live on an operator-created Stripe **Price** object, not in
@@ -290,7 +296,7 @@ Verify a row appears in `webhook_events`.
 After sandbox smoke-test passes:
 
 1. **Stripe**: Toggle from Test → Live mode in the dashboard. The keys regenerate — re-grab `pk_live_...`, `sk_live_...`, and create a new live webhook endpoint to grab its `whsec_...`.
-2. **PayPal**: Repeat Step 5 in the Live (not Sandbox) dashboard.
+2. **PayPal**: Repeat Step 5 in the Live (not Sandbox) dashboard. PayPal stays hidden on the site until you also set the repository variable `NEXT_PUBLIC_PAYPAL_ENABLED=true` and add `NEXT_PUBLIC_PAYPAL_ENABLED: ${{ vars.NEXT_PUBLIC_PAYPAL_ENABLED }}` to the build step of `deploy.yml`; do that in the same change that puts the live PayPal credentials on the server.
 3. **Update** `.env` and `supabase secrets set ...` with live values.
 4. **Smoke-test** a $1 real charge on your own card via `/payment-demo`, then refund it from the provider dashboard. Confirm:
    - Money lands in Stripe / PayPal
