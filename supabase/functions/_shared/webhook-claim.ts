@@ -62,6 +62,9 @@ export const REPLAY_SAFE: Readonly<Record<WebhookProvider, readonly string[]>> =
       // path; the order advance is the same compare-and-swap.
       'PAYMENT.CAPTURE.COMPLETED',
       'PAYMENT.SALE.COMPLETED',
+      // Settles a pending row to failed only while it is still pending, and looks the row up
+      // before inserting a failed one, so a replay finds it and changes nothing (#1349).
+      'PAYMENT.CAPTURE.DENIED',
       // Stage 2, as for Stripe's subscription events.
       'BILLING.SUBSCRIPTION.CREATED',
       'BILLING.SUBSCRIPTION.ACTIVATED',

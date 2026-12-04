@@ -47,6 +47,7 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
     selectedProvider,
     isProcessing,
     error,
+    pendingNotice,
     queuedCount,
     hasConsent,
     consentReady,
@@ -197,6 +198,13 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
         </div>
       )}
 
+      {/* PayPal is still processing the payment: not an error (#1349) */}
+      {pendingNotice && (
+        <div role="status" aria-live="polite" className="alert alert-info">
+          <span>{pendingNotice}</span>
+        </div>
+      )}
+
       {/* Offline Queue Notice */}
       {queuedCount > 0 && (
         <div role="status" className="alert alert-info">
@@ -254,7 +262,7 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
       <div
         id={paypalContainerId}
         data-testid="paypal-buttons"
-        className={showPayPalButtons ? '' : 'hidden'}
+        className={showPayPalButtons && !pendingNotice ? '' : 'hidden'}
       />
 
       {/* Payment Button (Stripe / generic redirect flow) */}
@@ -263,7 +271,9 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
           type="button"
           className={`btn btn-primary ${sizeClasses[size]} ${isProcessing ? 'loading' : ''}`}
           onClick={initiatePayment}
-          disabled={!selectedProvider || isProcessing || !hasConsent}
+          disabled={
+            !selectedProvider || isProcessing || !hasConsent || !!pendingNotice
+          }
           aria-label={buttonText || `Pay ${formattedAmount}`}
           aria-busy={isProcessing}
         >

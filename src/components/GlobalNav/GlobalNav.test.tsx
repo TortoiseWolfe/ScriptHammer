@@ -6,11 +6,21 @@ import PWAInstall from '@/components/PWAInstall';
 import { resetInstallPromptForTests } from '@/lib/pwa/install-prompt';
 import { THEMES } from '@/config/themes';
 import { CONSENT_STORAGE_KEY } from '@/config/accessibility-tokens';
-import { HOUSE_BAND_PRESENT } from '@/extensions/house-band';
 
-const { signOut, checkIsAdmin } = vi.hoisted(() => ({
+const { signOut, checkIsAdmin, band } = vi.hoisted(() => ({
   signOut: vi.fn(),
   checkIsAdmin: vi.fn().mockResolvedValue(false),
+  // Whether the private band overlay is copied in. The real module is a constant `false` in the
+  // public template, so a test gated on it (`it.runIf`) was skipped on every public run and the
+  // band link was never exercised. Both builds are driven from here instead, so each case runs.
+  band: { present: false },
+}));
+
+vi.mock('@/extensions/house-band', () => ({
+  HouseBandCredits: () => null,
+  get HOUSE_BAND_PRESENT() {
+    return band.present;
+  },
 }));
 
 let pathname = '/';
@@ -82,6 +92,7 @@ beforeEach(() => {
   unread = 0;
   renderer = 'atlas';
   signOut.mockClear();
+  band.present = false;
   checkIsAdmin.mockClear().mockResolvedValue(false);
   localStorage.clear();
   // sessionStorage too: applyTheme writes there on EVERY path, consent or not, so
@@ -156,10 +167,11 @@ describe('GlobalNav destinations', () => {
       'Game',
       'Payments',
       'Schedule',
-      ...(HOUSE_BAND_PRESENT ? ['Band'] : []),
     ]) {
       expect(screen.getByRole('menuitem', { name: label })).toBeInTheDocument();
     }
+    // The public template has no band, so it has no link to one.
+    expect(screen.queryByRole('menuitem', { name: 'Band' })).toBeNull();
   });
 
   it('uses a FULL navigation for the two map entries', async () => {
@@ -174,17 +186,15 @@ describe('GlobalNav destinations', () => {
     expect(atlas.getAttribute('href')).toContain('/chatt');
   });
 
-  it.runIf(HOUSE_BAND_PRESENT)(
-    'opens /band with a FULL document load, so no tracker survives into it (#1408)',
-    async () => {
-      const u = userEvent.setup();
-      render(<GlobalNav />);
-      await u.click(screen.getByRole('button', { name: 'Demos' }));
-      const band = screen.getByRole('menuitem', { name: 'Band' });
-      expect(band.tagName).toBe('A');
-      expect(band.getAttribute('href')).toContain('/band');
-    }
-  );
+  it('opens /band with a FULL document load, so no tracker survives into it (#1408)', async () => {
+    band.present = true;
+    const u = userEvent.setup();
+    render(<GlobalNav />);
+    await u.click(screen.getByRole('button', { name: 'Demos' }));
+    const bandLink = screen.getByRole('menuitem', { name: 'Band' });
+    expect(bandLink.tagName).toBe('A');
+    expect(bandLink.getAttribute('href')).toContain('/band');
+  });
 });
 
 describe('GlobalNav active state', () => {

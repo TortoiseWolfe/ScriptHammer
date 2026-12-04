@@ -13,8 +13,10 @@
  *   Body: { order_id: string }   // the PayPal order id (== payment_results.transaction_id)
  *
  * RESPONSE
- *   200 OK: { status: string }   // raw PayPal capture status; caller checks status === 'COMPLETED'
- *     + already_captured: true when this order's row was already succeeded (no second capture)
+ *   200 OK: { status: string }   // the CAPTURE's status (a held capture is PENDING although PayPal's
+ *     order reads COMPLETED, #1349); caller checks status === 'COMPLETED'
+ *     + already_captured: true when this order's row was already succeeded (no second capture), or,
+ *       with status 'PENDING', when PayPal is still holding an earlier capture of it (#1349)
  *     + recorded: false when PayPal captured but our row could not be written (#1342)
  *   400 Bad Request: { error: string } (validation / missing body fields)
  *   401 Unauthorized: { error: string } (missing / invalid JWT)
@@ -22,7 +24,8 @@
  *   404 Not Found: { error: string } (no payment_results row for this order_id)
  *   405 Method Not Allowed: { error: string }
  *   409 Conflict: { error, code: 'already_paid' } (another attempt in the chain is paid, #1342,
- *     or a Stripe session for the chain is complete at Stripe, #1347)
+ *     or a Stripe session for the chain is complete at Stripe, #1347); { error, code:
+ *     'pending_payment' } (a PayPal capture in the chain is still held, #1349)
  *   500 Internal Server Error: { error, code? } (PayPal call failed; 'paid_check_failed': the paid
  *     check could not be read; 'session_check_failed': the chain's Stripe sessions could not be
  *     checked or closed, #1347. In both coded cases nothing was captured)
@@ -45,7 +48,10 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
-import { getPayPalAccessToken } from '../_shared/paypal.ts';
+import {
+  effectiveCaptureStatus,
+  getPayPalAccessToken,
+} from '../_shared/paypal.ts';
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
 import { chainIntentIds, gateOnChainPaid } from '../_shared/payment-chain.ts';
 import {
@@ -119,7 +125,9 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { data: result, error: fetchError } = await supabase
       .from('payment_results')
-      .select('id, intent_id, status, payment_intents!inner(template_user_id)')
+      .select(
+        'id, intent_id, status, verification_method, payment_intents!inner(template_user_id)'
+      )
       .eq('transaction_id', orderId)
       .single();
 
@@ -147,6 +155,17 @@ serve(async (req) => {
     // capture again, and before the chain check below, which would call it "already paid".
     if (result.status === 'succeeded') {
       return jsonResponse(req, { status: 'COMPLETED', already_captured: true });
+    }
+    // A PENDING CAPTURE IS NOT A FRESH ORDER (#1349). create-paypal-order writes every new,
+    // uncaptured order as status 'pending' too, so status alone cannot say "captured". Only this
+    // function writes verification_method 'redirect', and only after PayPal answered the capture,
+    // so that pair is the marker for a capture PayPal is still holding. A fresh order has no
+    // verification_method and goes on to be captured below.
+    if (
+      result.status === 'pending' &&
+      result.verification_method === 'redirect'
+    ) {
+      return jsonResponse(req, { status: 'PENDING', already_captured: true });
     }
 
     // NOT IF ANOTHER ATTEMPT IN THE CHAIN WAS PAID (#1342). Approving an order moves no money;
@@ -224,14 +243,28 @@ serve(async (req) => {
     }
 
     const capture = await captureRes.json();
-    const status: string = capture.status;
+    // The capture's status decides, not the order's: a held capture comes back on an order that
+    // reads COMPLETED (#1349).
+    const status: string = effectiveCaptureStatus(capture);
 
     // Record the redirect-flow outcome. The asynchronous webhook path may also
     // update this row, but the buyer-redirect capture is recorded here.
+    // PENDING captures (e.g. eCheck, review holds) are recorded as 'pending' so
+    // the paid gate treats them as a payment in flight and refuses new sessions.
+    // They are settled by the webhook via PAYMENT.CAPTURE.COMPLETED or
+    // PAYMENT.CAPTURE.DENIED (#1349).
+    let recordedStatus: 'pending' | 'succeeded' | 'failed';
+    if (status === 'COMPLETED') {
+      recordedStatus = 'succeeded';
+    } else if (status === 'PENDING') {
+      recordedStatus = 'pending';
+    } else {
+      recordedStatus = 'failed';
+    }
     const { error: recordError } = await supabase
       .from('payment_results')
       .update({
-        status: status === 'COMPLETED' ? 'succeeded' : 'failed',
+        status: recordedStatus,
         verification_method: 'redirect',
         updated_at: new Date().toISOString(),
       })
@@ -267,10 +300,11 @@ serve(async (req) => {
     // opened on it is not in the list read before. A failed walk falls back to that list, inside
     // its own try, because a throw here would answer 500 for a payment PayPal has taken.
     //
-    // Only on COMPLETED. Any other status is recorded as failed above, so by our own record the
-    // purchase is unpaid and a Stripe session is still a way to pay it. A PENDING capture, which
-    // PayPal may complete later, is the gap in that: #1349.
-    if (status === 'COMPLETED') {
+    // On COMPLETED and on PENDING (#1349). A PENDING capture, which PayPal may complete later, is
+    // a payment in flight, so a Stripe session opened since the retirement above is a way to pay
+    // twice and must go too. Any other status is recorded as failed, so the purchase is unpaid by
+    // our own record and a Stripe session is still the way to pay it.
+    if (status === 'COMPLETED' || status === 'PENDING') {
       let sweepIds = chainIds;
       try {
         sweepIds = await chainIntentIds(supabase, result.intent_id);

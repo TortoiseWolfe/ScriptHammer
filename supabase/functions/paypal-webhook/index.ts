@@ -131,6 +131,13 @@ serve(async (req) => {
             webhookEvent.id
           );
           break;
+        case 'PAYMENT.CAPTURE.DENIED':
+          processResult = await handlePaymentDenied(
+            supabase,
+            event,
+            webhookEvent.id
+          );
+          break;
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':
         case 'BILLING.SUBSCRIPTION.UPDATED':
@@ -421,6 +428,92 @@ async function handlePaymentCompleted(
     currency: chargedCurrency,
     provider: 'paypal',
   });
+  return { handled: true, related_payment_id: inserted.id };
+}
+
+/**
+ * Handle a denied PayPal capture (PAYMENT.CAPTURE.DENIED). This settles a
+ * PENDING capture that the buyer authorized but PayPal refused (e.g. eCheck
+ * bounced, review rejected). We find the pending row by order_id (from
+ * supplementary_data.related_ids.order_id) or by capture id, and mark it failed.
+ * If no pending row exists, we insert a failed row so the attempt is recorded.
+ */
+async function handlePaymentDenied(
+  supabase: any,
+  event: any,
+  _webhookEventId: string
+): Promise<WebhookHandlerResult> {
+  const resource = event.resource;
+  // Same intent resolution as handlePaymentCompleted
+  const intentId = resource.custom_id || resource.invoice_id;
+  if (!isOurIntentRef(intentId)) {
+    return { handled: false, reason: 'not_our_intent' };
+  }
+
+  const { data: intent, error: intentError } = await supabase
+    .from('payment_intents')
+    .select('*')
+    .eq('id', intentId)
+    .maybeSingle();
+  if (intentError) throw intentError;
+  if (!intent) return { handled: false };
+
+  // The denied capture carries the order_id in supplementary_data.related_ids
+  const orderId: string | undefined =
+    resource.supplementary_data?.related_ids?.order_id;
+  /** Every id this payment may be recorded under: its order and its capture. */
+  const ownIds = [orderId, resource.id].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+
+  // Every row this payment may be recorded under: its order id (the row capture-paypal-order
+  // keeps) and its capture id (the fallback row inserted below on an earlier delivery). Looking
+  // up only one of them would miss the other on a replay and insert a second failed row.
+  const { data: rows, error: existingError } = await supabase
+    .from('payment_results')
+    .select('id, status')
+    .eq('intent_id', intent.id)
+    .eq('provider', 'paypal')
+    .in('transaction_id', ownIds);
+  if (existingError) throw existingError;
+
+  if (rows && rows.length > 0) {
+    // Only transition rows that are still pending. A succeeded row (race with the COMPLETED
+    // webhook) or an already failed one is left alone, so a replay changes nothing.
+    for (const row of rows) {
+      if (row.status !== 'pending') continue;
+      const { error: updateError } = await supabase
+        .from('payment_results')
+        .update({
+          status: 'failed',
+          error_code: 'capture_denied',
+          error_message: 'PayPal capture was denied',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', row.id);
+      if (updateError) throw updateError;
+    }
+    return { handled: true, related_payment_id: rows[0].id };
+  }
+
+  // No existing row — insert a failed row so the attempt is recorded.
+  // This mirrors the fallback in handlePaymentCompleted.
+  const { data: inserted, error: insertError } = await supabase
+    .from('payment_results')
+    .insert({
+      intent_id: intent.id,
+      provider: 'paypal',
+      transaction_id: resource.id,
+      status: 'failed',
+      error_code: 'capture_denied',
+      error_message: 'PayPal capture was denied',
+      webhook_verified: true,
+      verification_method: 'webhook',
+    })
+    .select()
+    .single();
+
+  if (insertError) throw insertError;
   return { handled: true, related_payment_id: inserted.id };
 }
 

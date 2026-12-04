@@ -9,7 +9,11 @@ import {
   createCheckoutSession,
   createSubscriptionCheckout,
 } from '@/lib/payments/stripe';
-import { renderPayPalButtons, createPayPalOrder } from '@/lib/payments/paypal';
+import {
+  renderPayPalButtons,
+  createPayPalOrder,
+  approvePayPalOrder,
+} from '@/lib/payments/paypal';
 import { createPayPalSubscription } from '@/lib/payments/paypal';
 
 // Mock dependencies
@@ -354,5 +358,89 @@ describe('usePaymentButton', () => {
       expect(renderPayPalButtons).not.toHaveBeenCalled();
       expect(retryFailedPayment).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('usePaymentButton: a PayPal capture PayPal is still holding (#1349)', () => {
+  const options = {
+    amount: 2000,
+    currency: 'usd' as const,
+    type: 'one_time' as const,
+    customerEmail: 'test@example.com',
+  };
+
+  it('tells the buyer it is processing: no error, no onError, no onSuccess', async () => {
+    const sentence =
+      'Your PayPal payment is still processing. Please wait for it before paying another way.';
+    vi.mocked(approvePayPalOrder).mockResolvedValueOnce({
+      success: false,
+      pending: true,
+      error: sentence,
+    });
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    const { result } = renderHook(() =>
+      usePaymentButton({ ...options, onError, onSuccess })
+    );
+    await act(async () => {
+      await result.current.mountPayPalButtons('container-id');
+    });
+    const { onApprove } = vi.mocked(renderPayPalButtons).mock.calls[0][1] as {
+      onApprove: (d: { orderID: string }) => Promise<void>;
+    };
+    await act(async () => {
+      await onApprove({ orderID: 'order-1' });
+    });
+
+    expect(result.current.pendingNotice).toBe(sentence);
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(result.current.isProcessing).toBe(false);
+
+    // The notice is not an error the buyer can dismiss: it is the reason the pay buttons are off.
+    act(() => {
+      result.current.clearError();
+    });
+    expect(result.current.pendingNotice).toBe(sentence);
+  });
+
+  it('refuses a card payment and a new PayPal order on the same page while the capture is held', async () => {
+    vi.mocked(approvePayPalOrder).mockResolvedValueOnce({
+      success: false,
+      pending: true,
+      error: 'Your PayPal payment is still processing.',
+    });
+    vi.mocked(createPaymentIntent).mockClear();
+    vi.mocked(createCheckoutSession).mockClear();
+    vi.mocked(createPayPalOrder).mockClear();
+    vi.mocked(renderPayPalButtons).mockClear();
+
+    const { result } = renderHook(() => usePaymentButton(options));
+    await act(async () => {
+      await result.current.mountPayPalButtons('container-id');
+    });
+    const { onApprove, createOrder } = vi.mocked(renderPayPalButtons).mock
+      .calls[0][1] as {
+      onApprove: (d: { orderID: string }) => Promise<void>;
+      createOrder: () => Promise<string>;
+    };
+    await act(async () => {
+      await onApprove({ orderID: 'order-1' });
+    });
+
+    // Both start with newIntent() and no parent: a new purchase whose chain does not include the
+    // held capture, so the server's paid gate would let it through.
+    act(() => {
+      result.current.selectProvider('stripe');
+    });
+    await act(async () => {
+      await result.current.initiatePayment();
+    });
+    await expect(createOrder()).rejects.toThrow(/still processing/);
+
+    expect(createPaymentIntent).not.toHaveBeenCalled();
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(createPayPalOrder).not.toHaveBeenCalled();
   });
 });

@@ -47,3 +47,41 @@ export async function getPayPalAccessToken(
   }
   return json.access_token;
 }
+
+/**
+ * What a capture response says about the MONEY, not about the order (#1349).
+ *
+ * `POST /v2/checkout/orders/{id}/capture` answers with an ORDER whose own `status` reads
+ * COMPLETED once the buyer's approval has been captured, including when PayPal is still HOLDING
+ * the funds (an eCheck, a review). The hold is on the capture:
+ * `purchase_units[].payments.captures[].status` is PENDING, with `status_details.reason`.
+ * Reading the order's status alone therefore records a held capture as paid, and a later
+ * PAYMENT.CAPTURE.DENIED finds no pending row to settle.
+ *
+ * So: when the response carries captures, they decide. Every capture COMPLETED is COMPLETED; any
+ * PENDING capture is PENDING; otherwise the first capture that is neither (DECLINED, FAILED,
+ * REFUNDED, ...) is reported as it is. A response with no captures falls back to the order's
+ * status, which is what the code read before.
+ */
+export function effectiveCaptureStatus(capture: unknown): string {
+  const body = (capture ?? {}) as {
+    status?: unknown;
+    purchase_units?: unknown;
+  };
+  const orderStatus = typeof body.status === 'string' ? body.status : '';
+  const units = Array.isArray(body.purchase_units) ? body.purchase_units : [];
+  const statuses: string[] = [];
+  for (const unit of units) {
+    const captures = (unit as { payments?: { captures?: unknown } } | null)
+      ?.payments?.captures;
+    if (!Array.isArray(captures)) continue;
+    for (const c of captures) {
+      const s = (c as { status?: unknown } | null)?.status;
+      if (typeof s === 'string' && s !== '') statuses.push(s);
+    }
+  }
+  if (statuses.length === 0) return orderStatus;
+  if (statuses.every((s) => s === 'COMPLETED')) return 'COMPLETED';
+  if (statuses.includes('PENDING')) return 'PENDING';
+  return statuses.find((s) => s !== 'COMPLETED') ?? orderStatus;
+}

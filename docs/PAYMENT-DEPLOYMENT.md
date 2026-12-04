@@ -227,6 +227,7 @@ All functions above are deployed to this project's prod (see the Step 4 note). O
 2. **Webhook URL**: the URL printed by `supabase functions deploy paypal-webhook` in Step 4
 3. **Event types**:
    - `PAYMENT.CAPTURE.COMPLETED`
+   - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`
