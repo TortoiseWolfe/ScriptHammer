@@ -190,6 +190,22 @@ describe("capture-paypal-order retires the chain's Stripe sessions around the ca
     );
   });
 
+  it("reads the capture's status, not the order's, so a held capture is not recorded as paid (#1349)", () => {
+    // PayPal answers a capture with an ORDER that reads COMPLETED even while the funds are held;
+    // the hold is on purchase_units[].payments.captures[].status.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /const status: string = effectiveCaptureStatus\(capture\)/,
+      'the recorded status is not read from the capture'
+    );
+    assert.doesNotMatch(
+      src,
+      /const status: string = capture\.status/,
+      'the order status alone records a held capture as succeeded'
+    );
+  });
+
   it("does not treat a fresh order's own 'pending' row as already captured (#1349)", () => {
     // create-paypal-order writes every new, uncaptured order as status 'pending'. Returning
     // PENDING on status alone meant no order was ever captured. The marker is the

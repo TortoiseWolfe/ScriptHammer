@@ -45,7 +45,10 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
-import { getPayPalAccessToken } from '../_shared/paypal.ts';
+import {
+  effectiveCaptureStatus,
+  getPayPalAccessToken,
+} from '../_shared/paypal.ts';
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
 import { chainIntentIds, gateOnChainPaid } from '../_shared/payment-chain.ts';
 import {
@@ -237,7 +240,9 @@ serve(async (req) => {
     }
 
     const capture = await captureRes.json();
-    const status: string = capture.status;
+    // The capture's status decides, not the order's: a held capture comes back on an order that
+    // reads COMPLETED (#1349).
+    const status: string = effectiveCaptureStatus(capture);
 
     // Record the redirect-flow outcome. The asynchronous webhook path may also
     // update this row, but the buyer-redirect capture is recorded here.
