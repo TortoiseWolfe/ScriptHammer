@@ -26,6 +26,7 @@ vi.mock('@/hooks/usePaymentButton', () => ({
     selectedProvider: null,
     isProcessing: false,
     error: null,
+    pendingNotice: null,
     queuedCount: 0,
     hasConsent: true,
     consentReady: true,
@@ -148,6 +149,7 @@ describe('PaymentButton', () => {
       selectedProvider: 'stripe',
       isProcessing: false,
       error: null,
+      pendingNotice: null,
       queuedCount: 0,
       hasConsent: true,
       consentReady: true,
@@ -170,6 +172,7 @@ describe('PaymentButton', () => {
       selectedProvider: 'stripe',
       isProcessing: false,
       error: testError,
+      pendingNotice: null,
       queuedCount: 0,
       hasConsent: true,
       consentReady: true,
@@ -189,6 +192,7 @@ describe('PaymentButton', () => {
       selectedProvider: null,
       isProcessing: false,
       error: null,
+      pendingNotice: null,
       queuedCount: 3,
       hasConsent: true,
       consentReady: true,
@@ -204,12 +208,35 @@ describe('PaymentButton', () => {
     );
   });
 
+  it('shows an info status, not an error, while PayPal holds the capture', async () => {
+    const { usePaymentButton } = await import('@/hooks/usePaymentButton');
+    vi.mocked(usePaymentButton).mockReturnValue({
+      selectedProvider: 'paypal',
+      isProcessing: false,
+      error: null,
+      pendingNotice:
+        'Your PayPal payment is still processing. Please wait for it before paying another way.',
+      queuedCount: 0,
+      hasConsent: true,
+      consentReady: true,
+      selectProvider: vi.fn(),
+      initiatePayment: vi.fn(),
+      mountPayPalButtons: vi.fn(),
+      clearError: vi.fn(),
+    });
+
+    render(<PaymentButton {...defaultProps} />);
+    expect(screen.getByRole('status')).toHaveTextContent('still processing');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('displays consent warning when consent not granted', async () => {
     const { usePaymentButton } = await import('@/hooks/usePaymentButton');
     vi.mocked(usePaymentButton).mockReturnValue({
       selectedProvider: null,
       isProcessing: false,
       error: null,
+      pendingNotice: null,
       queuedCount: 0,
       hasConsent: false,
       consentReady: true,
@@ -231,6 +258,7 @@ describe('PaymentButton', () => {
       selectedProvider: 'stripe',
       isProcessing: true,
       error: null,
+      pendingNotice: null,
       queuedCount: 0,
       hasConsent: true,
       consentReady: true,

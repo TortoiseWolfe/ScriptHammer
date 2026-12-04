@@ -119,7 +119,9 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { data: result, error: fetchError } = await supabase
       .from('payment_results')
-      .select('id, intent_id, status, payment_intents!inner(template_user_id)')
+      .select(
+        'id, intent_id, status, verification_method, payment_intents!inner(template_user_id)'
+      )
       .eq('transaction_id', orderId)
       .single();
 
@@ -142,13 +144,21 @@ serve(async (req) => {
       );
     }
 
-    // ALREADY CAPTURED (#1342): this order's own row is succeeded or pending, from a
-    // double-clicked approval or a webhook that got there first. The buyer has paid
-    // or payment is in flight. Say so, without asking PayPal to capture again.
+    // ALREADY CAPTURED (#1342): this order's own row is succeeded, from a double-clicked approval
+    // or a webhook that got there first. The buyer has paid. Say so, without asking PayPal to
+    // capture again, and before the chain check below, which would call it "already paid".
     if (result.status === 'succeeded') {
       return jsonResponse(req, { status: 'COMPLETED', already_captured: true });
     }
-    if (result.status === 'pending') {
+    // A PENDING CAPTURE IS NOT A FRESH ORDER (#1349). create-paypal-order writes every new,
+    // uncaptured order as status 'pending' too, so status alone cannot say "captured". Only this
+    // function writes verification_method 'redirect', and only after PayPal answered the capture,
+    // so that pair is the marker for a capture PayPal is still holding. A fresh order has no
+    // verification_method and goes on to be captured below.
+    if (
+      result.status === 'pending' &&
+      result.verification_method === 'redirect'
+    ) {
       return jsonResponse(req, { status: 'PENDING', already_captured: true });
     }
 
@@ -282,10 +292,11 @@ serve(async (req) => {
     // opened on it is not in the list read before. A failed walk falls back to that list, inside
     // its own try, because a throw here would answer 500 for a payment PayPal has taken.
     //
-    // Only on COMPLETED. Any other status is recorded as failed above, so by our own record the
-    // purchase is unpaid and a Stripe session is still a way to pay it. A PENDING capture, which
-    // PayPal may complete later, is the gap in that: #1349.
-    if (status === 'COMPLETED') {
+    // On COMPLETED and on PENDING (#1349). A PENDING capture, which PayPal may complete later, is
+    // a payment in flight, so a Stripe session opened since the retirement above is a way to pay
+    // twice and must go too. Any other status is recorded as failed, so the purchase is unpaid by
+    // our own record and a Stripe session is still the way to pay it.
+    if (status === 'COMPLETED' || status === 'PENDING') {
       let sweepIds = chainIds;
       try {
         sweepIds = await chainIntentIds(supabase, result.intent_id);

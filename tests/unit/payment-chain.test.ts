@@ -185,7 +185,12 @@ describe('chainHasPending (#1349)', () => {
   /** Stub that also supports the pending status filter. */
   function stubPending({
     intents = {} as Record<string, Row>,
-    results = [] as { intent_id: string; status: string }[],
+    results = [] as {
+      intent_id: string;
+      status: string;
+      provider?: string;
+      verification_method?: string | null;
+    }[],
     error = null as unknown,
     childError = null as unknown,
     pendingError = null as unknown,
@@ -235,7 +240,9 @@ describe('chainHasPending (#1349)', () => {
           .filter(
             (r) =>
               ids.includes(r.intent_id) &&
-              (f.eq.status === undefined || r.status === f.eq.status)
+              Object.entries(f.eq).every(
+                ([col, val]) => (r as Record<string, unknown>)[col] === val
+              )
           )
           .map((r) => ({ id: `pr-${r.intent_id}` }));
         return Promise.resolve({ data: hits, error: null }).then(res);
@@ -249,7 +256,16 @@ describe('chainHasPending (#1349)', () => {
   const C1 = { id: 'int-2', parent_intent_id: 'int-1' };
   const C2 = { id: 'int-3', parent_intent_id: 'int-2' };
   const chain = { 'int-1': P, 'int-2': C1, 'int-3': C2 };
-  const pending = (intent_id: string) => [{ intent_id, status: 'pending' }];
+  // The row capture-paypal-order leaves when PayPal answers the capture PENDING: the only
+  // 'pending' row that means "a payment is in flight".
+  const pending = (intent_id: string) => [
+    {
+      intent_id,
+      status: 'pending',
+      provider: 'paypal',
+      verification_method: 'redirect',
+    },
+  ];
 
   it('is false when nothing in the chain is pending', async () => {
     expect(
@@ -265,6 +281,37 @@ describe('chainHasPending (#1349)', () => {
       });
       expect(await chainHasPending(sb, 'int-1')).toBe(false);
     }
+  });
+
+  it('does NOT count a fresh, uncaptured PayPal order: create-paypal-order writes it as pending', async () => {
+    // Counting it would refuse every purchase after one abandoned approval.
+    const sb = stubPending({
+      intents: chain,
+      results: [
+        {
+          intent_id: 'int-1',
+          status: 'pending',
+          provider: 'paypal',
+          verification_method: null,
+        },
+      ],
+    });
+    expect(await chainHasPending(sb, 'int-1')).toBe(false);
+  });
+
+  it('does NOT count a Stripe session that is unpaid: stripe-webhook writes it as pending', async () => {
+    const sb = stubPending({
+      intents: chain,
+      results: [
+        {
+          intent_id: 'int-1',
+          status: 'pending',
+          provider: 'stripe',
+          verification_method: 'webhook',
+        },
+      ],
+    });
+    expect(await chainHasPending(sb, 'int-1')).toBe(false);
   });
 
   it('sees a pending payment on an ancestor', async () => {
@@ -426,6 +473,42 @@ describe('gateOnChainPaid: what each money-moving function does with the answer'
       error:
         'Could not confirm this payment is not already paid. Please try again.',
     });
+  });
+});
+
+describe('gateOnChainPaid: a failed pending read', () => {
+  it('refuses with 500 and says the PENDING check failed, not that the chain is paid', async () => {
+    const from = (table: string) => {
+      const f: { eq: Record<string, unknown> } = { eq: {} };
+      const chain: Record<string, unknown> = {};
+      for (const m of ['select', 'in', 'limit']) chain[m] = () => chain;
+      chain.eq = (c: string, v: unknown) => {
+        f.eq[c] = v;
+        return chain;
+      };
+      chain.maybeSingle = async () => ({
+        data: { id: 'int-1', parent_intent_id: null },
+        error: null,
+      });
+      chain.then = (res: (v: unknown) => unknown) => {
+        if (table === 'payment_intents')
+          return Promise.resolve({ data: [], error: null }).then(res);
+        // Only the pending read fails: the paid read (status 'succeeded') succeeds.
+        return Promise.resolve(
+          f.eq.status === 'pending'
+            ? { data: null, error: { code: '08006' } }
+            : { data: [], error: null }
+        ).then(res);
+      };
+      return chain;
+    };
+    const gate = await gateOnChainPaid({ from }, 'int-1');
+    expect(gate).toMatchObject({
+      kind: 'refuse',
+      status: 500,
+      code: 'paid_check_failed',
+    });
+    expect((gate as { error: string }).error).toContain('still processing');
   });
 });
 

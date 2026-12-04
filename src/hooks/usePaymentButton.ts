@@ -65,6 +65,8 @@ export interface UsePaymentButtonReturn {
   selectedProvider: PaymentProvider | null;
   isProcessing: boolean;
   error: Error | null;
+  /** Set when PayPal is still processing a capture (#1349): a status, not an error. */
+  pendingNotice: string | null;
   queuedCount: number;
   hasConsent: boolean;
   /** False until the underlying consent hook has read localStorage. */
@@ -114,6 +116,8 @@ export function usePaymentButton(
     useState<PaymentProvider | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // A PayPal capture PayPal is still holding (#1349): not a failure, so not `error`.
+  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [queuedCount, setQueuedCount] = useState(0);
   // The PayPal SDK's onApprove only hands us order data, so we stash the
   // intent id created in createOrder to report it back via onSuccess.
@@ -315,7 +319,16 @@ export function usePaymentButton(
           try {
             const orderId = data?.orderID;
             if (!orderId) throw new Error('PayPal approval missing orderID');
+            setPendingNotice(null);
             const result = await approvePayPalOrder(orderId);
+            if (result.pending) {
+              // Processing, not failed: say so, and fire neither onSuccess nor onError, whose
+              // callers would treat it as a payment or as a prompt to try another way.
+              setPendingNotice(
+                result.error ?? 'Your PayPal payment is still processing.'
+              );
+              return;
+            }
             if (!result.success) {
               throw new Error(result.error || 'PayPal capture failed');
             }
@@ -341,12 +354,16 @@ export function usePaymentButton(
     }
   };
 
-  const clearError = () => setError(null);
+  const clearError = () => {
+    setError(null);
+    setPendingNotice(null);
+  };
 
   return {
     selectedProvider,
     isProcessing,
     error,
+    pendingNotice,
     queuedCount,
     hasConsent,
     consentReady,

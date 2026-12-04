@@ -106,11 +106,16 @@ export async function chainAlreadyPaid(
 }
 
 /**
- * Whether any intent in a retry chain has a PENDING payment (#1349). A PENDING
- * PayPal capture (eCheck, review hold) is a payment in flight — the buyer has
- * authorized it and PayPal may complete it later. New sessions/orders for the
- * chain must be refused while one exists, with a message the buyer can act on.
- * Throws on a read error, so the caller fails closed.
+ * Whether any intent in a retry chain has a PayPal capture that PayPal is still holding (#1349):
+ * an eCheck or a review hold. The buyer has authorized it and PayPal may complete it later, so
+ * new sessions and orders for the chain are refused while one exists, with a message the buyer can
+ * act on. Throws on a read error, so the caller fails closed.
+ *
+ * NOT EVERY `pending` ROW IS THIS. create-paypal-order writes each new, uncaptured order as
+ * `pending` (an abandoned approval stays that way), and stripe-webhook writes `pending` for an
+ * unpaid session. Counting those would refuse every retry, which chainAlreadyPaid's note above
+ * warns against. The marker is the pair only capture-paypal-order writes after PayPal has
+ * answered the capture: provider 'paypal' and verification_method 'redirect'.
  */
 export async function chainHasPending(
   supabase: any,
@@ -122,6 +127,8 @@ export async function chainHasPending(
     .select('id')
     .in('intent_id', ids)
     .eq('status', 'pending')
+    .eq('provider', 'paypal')
+    .eq('verification_method', 'redirect')
     .limit(1);
   if (pendingError) throw pendingError;
   return (pending ?? []).length > 0;
@@ -188,7 +195,7 @@ export async function gateOnChainPaid(
       status: 500,
       code: 'paid_check_failed',
       error:
-        'Could not confirm this payment is not already paid. Please try again.',
+        'Could not confirm no PayPal payment is still processing. Please try again.',
     };
   }
   if (pending) {

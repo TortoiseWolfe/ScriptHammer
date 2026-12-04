@@ -179,4 +179,31 @@ describe("capture-paypal-order retires the chain's Stripe sessions around the ca
       'the deps are not given the lazy getStripe'
     );
   });
+  it('sweeps after a PENDING capture too, not only a COMPLETED one (#1349)', () => {
+    // A capture PayPal is holding is a payment in flight; a Stripe session opened since the
+    // retirement would be a way to pay twice.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /status === 'COMPLETED' \|\| status === 'PENDING'\) \{\s*let sweepIds/,
+      'the post-capture sweep is not run for PENDING'
+    );
+  });
+
+  it("does not treat a fresh order's own 'pending' row as already captured (#1349)", () => {
+    // create-paypal-order writes every new, uncaptured order as status 'pending'. Returning
+    // PENDING on status alone meant no order was ever captured. The marker is the
+    // verification_method only capture-paypal-order writes, after PayPal answered.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /result\.status === 'pending' &&\s*result\.verification_method === 'redirect'/,
+      'the early return is not keyed on the capture marker'
+    );
+    assert.doesNotMatch(
+      src,
+      /if \(result\.status === 'pending'\)/,
+      'a bare status check would skip the capture of every fresh order'
+    );
+  });
 });

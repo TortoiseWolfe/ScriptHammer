@@ -47,6 +47,7 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
     selectedProvider,
     isProcessing,
     error,
+    pendingNotice,
     queuedCount,
     hasConsent,
     consentReady,
@@ -194,6 +195,13 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {/* PayPal is still processing the payment: not an error (#1349) */}
+      {pendingNotice && (
+        <div role="status" aria-live="polite" className="alert alert-info">
+          <span>{pendingNotice}</span>
         </div>
       )}
 
