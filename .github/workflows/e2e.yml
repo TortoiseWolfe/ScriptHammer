@@ -327,6 +327,8 @@ jobs:
           # test.skip'd; the rest only assert UI render + consent flow.
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_e2e_dummy_not_a_real_key
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: e2e_dummy_paypal_client_id
+          # The button is hidden unless this is 'true' (#1193); the specs drive the PayPal tab.
+          NEXT_PUBLIC_PAYPAL_ENABLED: 'true'
           # Dummy, and never reached: submitToWeb3Forms() THROWS when the key is
           # empty (web3forms.ts:95), so without this the contact form never gets
           # as far as fetch() and its submitting state cannot be observed (#850).
@@ -530,6 +532,8 @@ jobs:
           NEXT_PUBLIC_EMAILJS_TEMPLATE_ID: ${{ vars.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID }}
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_e2e_dummy_not_a_real_key
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: e2e_dummy_paypal_client_id
+          # The button is hidden unless this is 'true' (#1193); the specs drive the PayPal tab.
+          NEXT_PUBLIC_PAYPAL_ENABLED: 'true'
           # Dummy, and never reached: submitToWeb3Forms() THROWS when the key is
           # empty (web3forms.ts:95), so without this the contact form never gets
           # as far as fetch() and its submitting state cannot be observed (#850).
