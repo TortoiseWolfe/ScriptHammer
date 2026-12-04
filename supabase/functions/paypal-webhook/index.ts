@@ -128,14 +128,14 @@ serve(async (req) => {
           processResult = await handlePaymentCompleted(
             supabase,
             event,
-            webhookEventId
+            webhookEvent.id
           );
           break;
         case 'PAYMENT.CAPTURE.DENIED':
           processResult = await handlePaymentDenied(
             supabase,
             event,
-            webhookEventId
+            webhookEvent.id
           );
           break;
         case 'BILLING.SUBSCRIPTION.CREATED':
@@ -144,21 +144,21 @@ serve(async (req) => {
           processResult = await handleSubscriptionEvent(
             supabase,
             event,
-            webhookEventId
+            webhookEvent.id
           );
           break;
         case 'BILLING.SUBSCRIPTION.CANCELLED':
           processResult = await handleSubscriptionCancelled(
             supabase,
             event,
-            webhookEventId
+            webhookEvent.id
           );
           break;
         case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED':
           processResult = await handleSubscriptionPaymentFailed(
             supabase,
             event,
-            webhookEventId
+            webhookEvent.id
           );
           break;
         default:
