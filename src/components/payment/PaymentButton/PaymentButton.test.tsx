@@ -230,6 +230,40 @@ describe('PaymentButton', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('turns off both ways to pay while PayPal holds the capture', async () => {
+    const { usePaymentButton } = await import('@/hooks/usePaymentButton');
+    const held = {
+      isProcessing: false,
+      error: null,
+      pendingNotice:
+        'Your PayPal payment is still processing. Please wait for it before paying another way.',
+      queuedCount: 0,
+      hasConsent: true,
+      consentReady: true,
+      selectProvider: vi.fn(),
+      initiatePayment: vi.fn(),
+      mountPayPalButtons: vi.fn(),
+      clearError: vi.fn(),
+    };
+
+    // Card: the Pay button is disabled.
+    vi.mocked(usePaymentButton).mockReturnValue({
+      ...held,
+      selectedProvider: 'stripe',
+    });
+    const card = render(<PaymentButton {...defaultProps} />);
+    expect(screen.getByRole('button', { name: /Pay/i })).toBeDisabled();
+    card.unmount();
+
+    // PayPal: the SDK buttons' container is hidden.
+    vi.mocked(usePaymentButton).mockReturnValue({
+      ...held,
+      selectedProvider: 'paypal',
+    });
+    render(<PaymentButton {...defaultProps} />);
+    expect(screen.getByTestId('paypal-buttons')).toHaveClass('hidden');
+  });
+
   it('displays consent warning when consent not granted', async () => {
     const { usePaymentButton } = await import('@/hooks/usePaymentButton');
     vi.mocked(usePaymentButton).mockReturnValue({

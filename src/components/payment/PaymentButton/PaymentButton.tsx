@@ -262,7 +262,7 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
       <div
         id={paypalContainerId}
         data-testid="paypal-buttons"
-        className={showPayPalButtons ? '' : 'hidden'}
+        className={showPayPalButtons && !pendingNotice ? '' : 'hidden'}
       />
 
       {/* Payment Button (Stripe / generic redirect flow) */}
@@ -271,7 +271,9 @@ export const PaymentButton: React.FC<PaymentButtonProps> = ({
           type="button"
           className={`btn btn-primary ${sizeClasses[size]} ${isProcessing ? 'loading' : ''}`}
           onClick={initiatePayment}
-          disabled={!selectedProvider || isProcessing || !hasConsent}
+          disabled={
+            !selectedProvider || isProcessing || !hasConsent || !!pendingNotice
+          }
           aria-label={buttonText || `Pay ${formattedAmount}`}
           aria-busy={isProcessing}
         >

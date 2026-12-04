@@ -13,8 +13,10 @@
  *   Body: { order_id: string }   // the PayPal order id (== payment_results.transaction_id)
  *
  * RESPONSE
- *   200 OK: { status: string }   // raw PayPal capture status; caller checks status === 'COMPLETED'
- *     + already_captured: true when this order's row was already succeeded (no second capture)
+ *   200 OK: { status: string }   // the CAPTURE's status (a held capture is PENDING although PayPal's
+ *     order reads COMPLETED, #1349); caller checks status === 'COMPLETED'
+ *     + already_captured: true when this order's row was already succeeded (no second capture), or,
+ *       with status 'PENDING', when PayPal is still holding an earlier capture of it (#1349)
  *     + recorded: false when PayPal captured but our row could not be written (#1342)
  *   400 Bad Request: { error: string } (validation / missing body fields)
  *   401 Unauthorized: { error: string } (missing / invalid JWT)
@@ -22,7 +24,8 @@
  *   404 Not Found: { error: string } (no payment_results row for this order_id)
  *   405 Method Not Allowed: { error: string }
  *   409 Conflict: { error, code: 'already_paid' } (another attempt in the chain is paid, #1342,
- *     or a Stripe session for the chain is complete at Stripe, #1347)
+ *     or a Stripe session for the chain is complete at Stripe, #1347); { error, code:
+ *     'pending_payment' } (a PayPal capture in the chain is still held, #1349)
  *   500 Internal Server Error: { error, code? } (PayPal call failed; 'paid_check_failed': the paid
  *     check could not be read; 'session_check_failed': the chain's Stripe sessions could not be
  *     checked or closed, #1347. In both coded cases nothing was captured)

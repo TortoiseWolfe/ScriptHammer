@@ -206,6 +206,22 @@ describe("capture-paypal-order retires the chain's Stripe sessions around the ca
     );
   });
 
+  it("records a PENDING capture as 'pending' with the redirect marker the paid gate reads (#1349)", () => {
+    // chainHasPending only sees provider paypal + status pending + verification_method redirect.
+    // Writing 'failed' here, or dropping the marker, leaves the gate blind in production.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /status === 'PENDING'\) \{\s*recordedStatus = 'pending'/,
+      "a PENDING capture is not recorded as 'pending'"
+    );
+    assert.match(
+      src,
+      /status: recordedStatus,\s*verification_method: 'redirect'/,
+      'the recorded row does not carry the redirect marker'
+    );
+  });
+
   it("does not treat a fresh order's own 'pending' row as already captured (#1349)", () => {
     // create-paypal-order writes every new, uncaptured order as status 'pending'. Returning
     // PENDING on status alone meant no order was ever captured. The marker is the

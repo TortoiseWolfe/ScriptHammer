@@ -122,6 +122,12 @@ export function usePaymentButton(
   // The PayPal SDK's onApprove only hands us order data, so we stash the
   // intent id created in createOrder to report it back via onSuccess.
   const pendingIntentId = useRef<string | null>(null);
+  // Set once PayPal answers a capture as PENDING (#1349). Read by the two ways to start another
+  // payment on this page, because both begin with newIntent() and no parent: a brand-new purchase
+  // whose retry chain does not include the held one, so the server's paid gate would not see it.
+  // A ref, not the notice state, so a click in the same tick as the approval is already refused,
+  // and nothing on the page clears it: the hold ends on the server, and a reload asks it again.
+  const captureHeld = useRef(false);
 
   const { hasConsent, ready: consentReady } = usePaymentConsent();
 
@@ -191,6 +197,9 @@ export function usePaymentButton(
   // configured Price. (PayPal does NOT go through here — its approval
   // happens in the SDK Buttons popup, see mountPayPalButtons.)
   const initiatePayment = async () => {
+    // A PayPal capture is still being held: the notice already says so. Starting a card payment
+    // now is the second charge #1349 is about.
+    if (captureHeld.current) return;
     if (!selectedProvider) {
       setError(new Error('Please select a payment provider'));
       return;
@@ -309,6 +318,11 @@ export function usePaymentButton(
     try {
       await renderPayPalButtons(containerId, {
         createOrder: async () => {
+          if (captureHeld.current) {
+            throw new Error(
+              'Your PayPal payment is still processing. Please wait for it before paying another way.'
+            );
+          }
           const intent = await newIntent();
           // Stash for onApprove's success callback (SDK only hands us order data).
           pendingIntentId.current = intent.id;
@@ -322,6 +336,7 @@ export function usePaymentButton(
             setPendingNotice(null);
             const result = await approvePayPalOrder(orderId);
             if (result.pending) {
+              captureHeld.current = true;
               // Processing, not failed: say so, and fire neither onSuccess nor onError, whose
               // callers would treat it as a payment or as a prompt to try another way.
               setPendingNotice(
@@ -354,9 +369,10 @@ export function usePaymentButton(
     }
   };
 
+  // Clears the error only. The processing notice stays: it is not an error the buyer can dismiss,
+  // it is the reason the pay buttons are off (#1349).
   const clearError = () => {
     setError(null);
-    setPendingNotice(null);
   };
 
   return {
