@@ -128,7 +128,14 @@ serve(async (req) => {
           processResult = await handlePaymentCompleted(
             supabase,
             event,
-            webhookEvent.id
+            webhookEventId
+          );
+          break;
+        case 'PAYMENT.CAPTURE.DENIED':
+          processResult = await handlePaymentDenied(
+            supabase,
+            event,
+            webhookEventId
           );
           break;
         case 'BILLING.SUBSCRIPTION.CREATED':
@@ -137,21 +144,21 @@ serve(async (req) => {
           processResult = await handleSubscriptionEvent(
             supabase,
             event,
-            webhookEvent.id
+            webhookEventId
           );
           break;
         case 'BILLING.SUBSCRIPTION.CANCELLED':
           processResult = await handleSubscriptionCancelled(
             supabase,
             event,
-            webhookEvent.id
+            webhookEventId
           );
           break;
         case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED':
           processResult = await handleSubscriptionPaymentFailed(
             supabase,
             event,
-            webhookEvent.id
+            webhookEventId
           );
           break;
         default:
@@ -421,6 +428,96 @@ async function handlePaymentCompleted(
     currency: chargedCurrency,
     provider: 'paypal',
   });
+  return { handled: true, related_payment_id: inserted.id };
+}
+
+/**
+ * Handle a denied PayPal capture (PAYMENT.CAPTURE.DENIED). This settles a
+ * PENDING capture that the buyer authorized but PayPal refused (e.g. eCheck
+ * bounced, review rejected). We find the pending row by order_id (from
+ * supplementary_data.related_ids.order_id) or by capture id, and mark it failed.
+ * If no pending row exists, we insert a failed row so the attempt is recorded.
+ */
+async function handlePaymentDenied(
+  supabase: any,
+  event: any,
+  _webhookEventId: string
+): Promise<WebhookHandlerResult> {
+  const resource = event.resource;
+  // Same intent resolution as handlePaymentCompleted
+  const intentId = resource.custom_id || resource.invoice_id;
+  if (!isOurIntentRef(intentId)) {
+    return { handled: false, reason: 'not_our_intent' };
+  }
+
+  const { data: intent, error: intentError } = await supabase
+    .from('payment_intents')
+    .select('*')
+    .eq('id', intentId)
+    .maybeSingle();
+  if (intentError) throw intentError;
+  if (!intent) return { handled: false };
+
+  // The denied capture carries the order_id in supplementary_data.related_ids
+  const orderId: string | undefined =
+    resource.supplementary_data?.related_ids?.order_id;
+  /** Every id this payment may be recorded under: its order and its capture. */
+  const ownIds = [orderId, resource.id].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+
+  // Look for a pending row first (by order_id, then by capture_id)
+  const lookup = supabase
+    .from('payment_results')
+    .select('id, status')
+    .eq('intent_id', intent.id)
+    .eq('provider', 'paypal');
+  const { data: existing, error: existingError } = await (
+    orderId
+      ? lookup.eq('transaction_id', orderId)
+      : lookup.eq('transaction_id', resource.id)
+  )
+    .limit(1)
+    .maybeSingle();
+  if (existingError) throw existingError;
+
+  if (existing) {
+    // Only transition if the row is still pending. If it's already succeeded
+    // (race with COMPLETED webhook), leave it alone. If it's already failed,
+    // also leave it.
+    if (existing.status === 'pending') {
+      const { error: updateError } = await supabase
+        .from('payment_results')
+        .update({
+          status: 'failed',
+          error_code: 'capture_denied',
+          error_message: 'PayPal capture was denied',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', existing.id);
+      if (updateError) throw updateError;
+    }
+    return { handled: true, related_payment_id: existing.id };
+  }
+
+  // No existing row — insert a failed row so the attempt is recorded.
+  // This mirrors the fallback in handlePaymentCompleted.
+  const { data: inserted, error: insertError } = await supabase
+    .from('payment_results')
+    .insert({
+      intent_id: intent.id,
+      provider: 'paypal',
+      transaction_id: resource.id,
+      status: 'failed',
+      error_code: 'capture_denied',
+      error_message: 'PayPal capture was denied',
+      webhook_verified: true,
+      verification_method: 'webhook',
+    })
+    .select()
+    .single();
+
+  if (insertError) throw insertError;
   return { handled: true, related_payment_id: inserted.id };
 }
 

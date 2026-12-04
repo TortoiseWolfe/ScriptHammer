@@ -27,35 +27,6 @@ export const ALREADY_PAID_MESSAGE =
   'This payment has already gone through, so it has not been charged again.';
 
 /**
- * Whether any intent in a retry chain already has a SUCCEEDED payment (#1338). Throws on a read
- * error, so the retry fails closed instead of risking a second charge.
- *
- * THE WHOLE CHAIN, not just the neighbours. Retry keys are fixed per parent
- * (`rty:<parent>:<n>`), so a chain is a line P -> C1 -> C2 -> C3. If C2 was paid and the buyer
- * presses Retry on P in an old tab, the insert dedupes to C1 and hands C1 back for checkout, so
- * checking only {P, C1} would let C1 be charged a second time (caught by the blind review). So:
- * walk up to the purchase, then collect every descendant of it, level by level, within the same
- * bound.
- *
- * Only `succeeded` counts. `pending` (an unpaid session, an abandoned PayPal approval) and
- * `failed` are what a legitimate retry follows, so counting them would refuse every retry.
- */
-export async function chainAlreadyPaid(
-  supabase: any,
-  intentId: string
-): Promise<boolean> {
-  const ids = await chainIntentIds(supabase, intentId);
-  const { data: paid, error: paidError } = await supabase
-    .from('payment_results')
-    .select('id')
-    .in('intent_id', ids)
-    .eq('status', 'succeeded')
-    .limit(1);
-  if (paidError) throw paidError;
-  return (paid ?? []).length > 0;
-}
-
-/**
  * Every intent in `intentId`'s retry chain: up to the purchase, then every descendant of it, level
  * by level, within MAX_CHAIN_HOPS. Throws on a read error. The walk chainAlreadyPaid answers over,
  * and the set whose Stripe sessions create-stripe-checkout and capture-paypal-order retire (#1345,
@@ -105,20 +76,72 @@ export async function chainIntentIds(
   return [...ids];
 }
 
+/**
+ * Whether any intent in a retry chain already has a SUCCEEDED payment (#1338). Throws on a read
+ * error, so the retry fails closed instead of risking a second charge.
+ *
+ * THE WHOLE CHAIN, not just the neighbours. Retry keys are fixed per parent
+ * (`rty:<parent>:<n>`), so a chain is a line P -> C1 -> C2 -> C3. If C2 was paid and the buyer
+ * presses Retry on P in an old tab, the insert dedupes to C1 and hands C1 back for checkout, so
+ * checking only {P, C1} would let C1 be charged a second time (caught by the blind review). So:
+ * walk up to the purchase, then collect every descendant of it, level by level, within the same
+ * bound.
+ *
+ * Only `succeeded` counts. `pending` (an unpaid session, an abandoned PayPal approval) and
+ * `failed` are what a legitimate retry follows, so counting them would refuse every retry.
+ */
+export async function chainAlreadyPaid(
+  supabase: any,
+  intentId: string
+): Promise<boolean> {
+  const ids = await chainIntentIds(supabase, intentId);
+  const { data: paid, error: paidError } = await supabase
+    .from('payment_results')
+    .select('id')
+    .in('intent_id', ids)
+    .eq('status', 'succeeded')
+    .limit(1);
+  if (paidError) throw paidError;
+  return (paid ?? []).length > 0;
+}
+
+/**
+ * Whether any intent in a retry chain has a PENDING payment (#1349). A PENDING
+ * PayPal capture (eCheck, review hold) is a payment in flight — the buyer has
+ * authorized it and PayPal may complete it later. New sessions/orders for the
+ * chain must be refused while one exists, with a message the buyer can act on.
+ * Throws on a read error, so the caller fails closed.
+ */
+export async function chainHasPending(
+  supabase: any,
+  intentId: string
+): Promise<boolean> {
+  const ids = await chainIntentIds(supabase, intentId);
+  const { data: pending, error: pendingError } = await supabase
+    .from('payment_results')
+    .select('id')
+    .in('intent_id', ids)
+    .eq('status', 'pending')
+    .limit(1);
+  if (pendingError) throw pendingError;
+  return (pending ?? []).length > 0;
+}
+
 export type PaidGate =
   | { kind: 'proceed' }
   | {
       kind: 'refuse';
       status: 409 | 500;
-      code: 'already_paid' | 'paid_check_failed';
+      code: 'already_paid' | 'pending_payment' | 'paid_check_failed';
       error: string;
     };
 
 /**
  * What a money-moving function does with chainAlreadyPaid's answer. Paid: 409, in the same words
  * create-order's retry refusal uses. Unreadable: 500, because the alternative to "could not
- * confirm it is unpaid" is charging on a guess. Called BEFORE the provider is asked to move or
- * reserve money; scripts/__tests__/providers-refuse-a-paid-chain.test.js pins that order.
+ * confirm it is unpaid" is charging on a guess. Also refuses on PENDING: a PayPal capture that
+ * PayPal may still complete is a payment in flight (#1349). Called BEFORE the provider is asked to
+ * move or reserve money; scripts/__tests__/providers-refuse-a-paid-chain.test.js pins that order.
  */
 export async function gateOnChainPaid(
   supabase: any,
@@ -140,12 +163,43 @@ export async function gateOnChainPaid(
         'Could not confirm this payment is not already paid. Please try again.',
     };
   }
-  return paid
-    ? {
-        kind: 'refuse',
-        status: 409,
-        code: 'already_paid',
-        error: ALREADY_PAID_MESSAGE,
-      }
-    : { kind: 'proceed' };
+  if (paid) {
+    return {
+      kind: 'refuse',
+      status: 409,
+      code: 'already_paid',
+      error: ALREADY_PAID_MESSAGE,
+    };
+  }
+
+  // Also refuse if there's a PENDING payment in the chain (e.g. a PayPal eCheck
+  // or review hold). The buyer has authorized it and PayPal may complete it
+  // later. Opening another session would risk a double charge (#1349).
+  let pending: boolean;
+  try {
+    pending = await chainHasPending(supabase, intentId);
+  } catch (err) {
+    console.error(
+      `payment-chain: could not check whether ${intentId} has a pending payment`,
+      err
+    );
+    return {
+      kind: 'refuse',
+      status: 500,
+      code: 'paid_check_failed',
+      error:
+        'Could not confirm this payment is not already paid. Please try again.',
+    };
+  }
+  if (pending) {
+    return {
+      kind: 'refuse',
+      status: 409,
+      code: 'pending_payment',
+      error:
+        'Your PayPal payment is still processing. Please wait for it before paying another way.',
+    };
+  }
+
+  return { kind: 'proceed' };
 }

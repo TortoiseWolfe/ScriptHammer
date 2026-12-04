@@ -142,11 +142,14 @@ serve(async (req) => {
       );
     }
 
-    // ALREADY CAPTURED (#1342): this order's own row is succeeded, from a double-clicked approval
-    // or a webhook that got there first. The buyer has paid. Say so, without asking PayPal to
-    // capture again, and before the chain check below, which would call it "already paid".
+    // ALREADY CAPTURED (#1342): this order's own row is succeeded or pending, from a
+    // double-clicked approval or a webhook that got there first. The buyer has paid
+    // or payment is in flight. Say so, without asking PayPal to capture again.
     if (result.status === 'succeeded') {
       return jsonResponse(req, { status: 'COMPLETED', already_captured: true });
+    }
+    if (result.status === 'pending') {
+      return jsonResponse(req, { status: 'PENDING', already_captured: true });
     }
 
     // NOT IF ANOTHER ATTEMPT IN THE CHAIN WAS PAID (#1342). Approving an order moves no money;
@@ -228,10 +231,22 @@ serve(async (req) => {
 
     // Record the redirect-flow outcome. The asynchronous webhook path may also
     // update this row, but the buyer-redirect capture is recorded here.
+    // PENDING captures (e.g. eCheck, review holds) are recorded as 'pending' so
+    // the paid gate treats them as a payment in flight and refuses new sessions.
+    // They are settled by the webhook via PAYMENT.CAPTURE.COMPLETED or
+    // PAYMENT.CAPTURE.DENIED (#1349).
+    let recordedStatus: 'pending' | 'succeeded' | 'failed';
+    if (status === 'COMPLETED') {
+      recordedStatus = 'succeeded';
+    } else if (status === 'PENDING') {
+      recordedStatus = 'pending';
+    } else {
+      recordedStatus = 'failed';
+    }
     const { error: recordError } = await supabase
       .from('payment_results')
       .update({
-        status: status === 'COMPLETED' ? 'succeeded' : 'failed',
+        status: recordedStatus,
         verification_method: 'redirect',
         updated_at: new Date().toISOString(),
       })
