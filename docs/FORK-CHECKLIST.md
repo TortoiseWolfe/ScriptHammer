@@ -286,6 +286,7 @@ whole list is here rather than the four that usually matter.
 | --- | --- | --- |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Variable | Card checkout unavailable. |
 | `NEXT_PUBLIC_PAYPAL_CLIENT_ID` | Secret | PayPal button unavailable. |
+| `NEXT_PUBLIC_PAYPAL_ENABLED` | Variable | PayPal button hidden, even with a client id. Set to true only with live PayPal credentials (#1193). |
 | `NEXT_PUBLIC_CASHAPP_CASHTAG` | Variable | Cash App option hidden. |
 | `NEXT_PUBLIC_CHIME_SIGN` | Variable | Chime option hidden. |
 
