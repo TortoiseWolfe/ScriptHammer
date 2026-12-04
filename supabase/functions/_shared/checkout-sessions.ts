@@ -23,8 +23,9 @@
  *     The client's isProcessing guard keeps a double click from reaching it;
  *   - sessions opened before this shipped were never recorded, so for up to 24 hours after the
  *     deploy an old open session can still sit beside a new one;
- *   - a session opened after a PENDING PayPal capture: that capture is recorded as failed, so
- *     nothing counts the purchase as paid while PayPal settles it (#1349);
+ *   - a brand-new purchase opened while a PayPal capture is PENDING: the held capture is recorded
+ *     as pending, which the gate in payment-chain.ts refuses for the same retry chain (#1349), but
+ *     a new purchase has a new chain and the server cannot see the held one;
  *   - a Stripe ACCOUNT switch within 24 hours of a session opening: the old account's session is
  *     not found under the new keys, so it is skipped here, yet the buyer can still pay it there.
  */

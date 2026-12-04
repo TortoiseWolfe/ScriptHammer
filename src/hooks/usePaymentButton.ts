@@ -126,7 +126,8 @@ export function usePaymentButton(
   // payment on this page, because both begin with newIntent() and no parent: a brand-new purchase
   // whose retry chain does not include the held one, so the server's paid gate would not see it.
   // A ref, not the notice state, so a click in the same tick as the approval is already refused,
-  // and nothing on the page clears it: the hold ends on the server, and a reload asks it again.
+  // and nothing on the page clears it. A reload does clear it, and a new purchase after one is a
+  // new chain the server gate does not see, the same limit #1342 accepts for a paid purchase.
   const captureHeld = useRef(false);
 
   const { hasConsent, ready: consentReady } = usePaymentConsent();
