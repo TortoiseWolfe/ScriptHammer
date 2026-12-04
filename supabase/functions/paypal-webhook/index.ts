@@ -466,26 +466,22 @@ async function handlePaymentDenied(
     (v): v is string => typeof v === 'string' && v.length > 0
   );
 
-  // Look for a pending row first (by order_id, then by capture_id)
-  const lookup = supabase
+  // Every row this payment may be recorded under: its order id (the row capture-paypal-order
+  // keeps) and its capture id (the fallback row inserted below on an earlier delivery). Looking
+  // up only one of them would miss the other on a replay and insert a second failed row.
+  const { data: rows, error: existingError } = await supabase
     .from('payment_results')
     .select('id, status')
     .eq('intent_id', intent.id)
-    .eq('provider', 'paypal');
-  const { data: existing, error: existingError } = await (
-    orderId
-      ? lookup.eq('transaction_id', orderId)
-      : lookup.eq('transaction_id', resource.id)
-  )
-    .limit(1)
-    .maybeSingle();
+    .eq('provider', 'paypal')
+    .in('transaction_id', ownIds);
   if (existingError) throw existingError;
 
-  if (existing) {
-    // Only transition if the row is still pending. If it's already succeeded
-    // (race with COMPLETED webhook), leave it alone. If it's already failed,
-    // also leave it.
-    if (existing.status === 'pending') {
+  if (rows && rows.length > 0) {
+    // Only transition rows that are still pending. A succeeded row (race with the COMPLETED
+    // webhook) or an already failed one is left alone, so a replay changes nothing.
+    for (const row of rows) {
+      if (row.status !== 'pending') continue;
       const { error: updateError } = await supabase
         .from('payment_results')
         .update({
@@ -494,10 +490,10 @@ async function handlePaymentDenied(
           error_message: 'PayPal capture was denied',
           updated_at: new Date().toISOString(),
         })
-        .eq('id', existing.id);
+        .eq('id', row.id);
       if (updateError) throw updateError;
     }
-    return { handled: true, related_payment_id: existing.id };
+    return { handled: true, related_payment_id: rows[0].id };
   }
 
   // No existing row — insert a failed row so the attempt is recorded.
