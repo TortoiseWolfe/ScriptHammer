@@ -39,8 +39,8 @@ export default defineConfig({
       // (supabase/functions/send-payment-email, paypal-webhook), so "not yet implemented" is no
       // longer the reason: these are kept, not deleted, until the placeholders become real
       // assertions run against a local Supabase (tracked in #1263).
-      'tests/contract/email-notifications.test.ts', // 17 failing placeholders + live Edge Function call
-      'tests/contract/paypal-webhook.test.ts', // 15 failing placeholders + live Edge Function call
+      'tests/contract/email-notifications.test.ts', // 15 placeholders + 2 live Edge Function calls
+      'tests/contract/paypal-webhook.test.ts', // 12 placeholders + 3 live Edge Function calls
       // Exclude contract/integration tests requiring dedicated test Supabase instance
       // These tests require specific configuration and will hit rate limits on shared instances
       // Run with: pnpm test tests/contract --run or pnpm test tests/integration when test DB is properly configured
@@ -76,8 +76,10 @@ export default defineConfig({
       'tests/contract/profile/get-profile.contract.test.ts',
       'tests/contract/profile/update-profile.contract.test.ts',
       'tests/contract/profile/delete-account.contract.test.ts',
-      // Real-Supabase integration suites (RLS on connections and on payment rows): they sign in
-      // real users and need the service role key, so they cannot run in the jsdom suite. NOTE:
+      // Real-Supabase integration suites (RLS on connections and on payment rows): both need a
+      // live Supabase with seeded or created users (connections.test.ts also needs the service
+      // role key; payment-isolation.test.ts signs in two seeded users), so neither can run in
+      // the jsdom suite. NOTE:
       // vitest.rls.config.ts does not include them either, so today they run in NO lane (#1263).
       // Moving them into tests/rls or the conformance include list is the fix.
       'tests/integration/messaging/connections.test.ts',
