@@ -34,9 +34,13 @@ export default defineConfig({
       'tests/idb/**', // Playwright: IndexedDB capability probe
       'supabase/functions/**', // Deno Edge Function tests — run via `deno test`, not Vitest
       '**/.component-backup-*/**', // Exclude backup directories
-      // Exclude intentional TDD placeholder tests (not yet implemented)
-      'tests/contract/email-notifications.test.ts', // 17 TDD failures
-      'tests/contract/paypal-webhook.test.ts', // 15 TDD failures
+      // Excluded because each file still holds `expect(true).toBe(false)` placeholders AND
+      // posts to a live Edge Function URL, so neither would pass here. The functions now exist
+      // (supabase/functions/send-payment-email, paypal-webhook), so "not yet implemented" is no
+      // longer the reason: these are kept, not deleted, until the placeholders become real
+      // assertions run against a local Supabase (tracked in #1263).
+      'tests/contract/email-notifications.test.ts', // 15 placeholders + 2 live Edge Function calls
+      'tests/contract/paypal-webhook.test.ts', // 12 placeholders + 3 live Edge Function calls
       // Exclude contract/integration tests requiring dedicated test Supabase instance
       // These tests require specific configuration and will hit rate limits on shared instances
       // Run with: pnpm test tests/contract --run or pnpm test tests/integration when test DB is properly configured
@@ -72,6 +76,12 @@ export default defineConfig({
       'tests/contract/profile/get-profile.contract.test.ts',
       'tests/contract/profile/update-profile.contract.test.ts',
       'tests/contract/profile/delete-account.contract.test.ts',
+      // Real-Supabase integration suites (RLS on connections and on payment rows): both need a
+      // live Supabase with seeded or created users (connections.test.ts also needs the service
+      // role key; payment-isolation.test.ts signs in two seeded users), so neither can run in
+      // the jsdom suite. NOTE:
+      // vitest.rls.config.ts does not include them either, so today they run in NO lane (#1263).
+      // Moving them into tests/rls or the conformance include list is the fix.
       'tests/integration/messaging/connections.test.ts',
       'src/tests/integration/payment-isolation.test.ts',
       // Admin contract tests need live Supabase + a seeded admin; they run in conformance via vitest.rls.config.ts (#1379)
@@ -128,15 +138,10 @@ export default defineConfig({
         // Barrel exports (re-exports only)
         '**/index.tsx',
         '**/index.ts',
-        // Service worker and PWA runtime
-        '**/sw-register.ts',
-        '**/service-worker/**',
-        // Type-only and declaration files
-        '**/types/**',
+        // Type-only and declaration files. `**/types/**` is gone (#1263): src/types/result.ts
+        // carries runtime code with its own test, and a directory glob hid it.
         '**/types.ts',
         '**/*.d.ts',
-        // Context providers — thin React wrappers, tested via component integration
-        '**/contexts/**',
         // Mocks
         '**/mocks/**',
         // Config/generated files
@@ -168,10 +173,6 @@ export default defineConfig({
         '**/map/**',
         // Calendar provider wrappers (third-party embeds)
         '**/calendar/**',
-        // Payment SDK wrappers (require live Stripe/PayPal)
-        '**/payments/**',
-        // Admin services (require live Supabase with RPC functions)
-        '**/services/admin/**',
         // Test utilities (not application code)
         '**/utils/test-utils.ts',
         // Error boundaries (tested via E2E, need real error propagation)
