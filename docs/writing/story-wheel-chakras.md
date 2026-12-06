@@ -1,6 +1,6 @@
 # The story wheel and the seven chakras
 
-Standing context for Quill, shared here so all three writers can use it when a piece needs an arc. Filed to Quill Nov 27, 2026, from Jonathan's words (Beehive Coordination chat, Nov 27, ~03:08 AM ET):
+Standing context for Quill, shared here so all three writers can use it when a piece needs an arc. Filed to Quill Nov 27, 2026, from Jonathan's words that day:
 
 > "just to make sure Quill's in the loop, you may want to give him a copy of the story, Will, and the seven chakras. Just he could even use that I think he already is use that on the current album, but just in general that should be part of his workflow. Like part of the context that he's loading"
 

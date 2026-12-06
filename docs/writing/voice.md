@@ -24,4 +24,4 @@ Everything written as Jonathan stays in his raw, unpolished voice. These are his
 
 ## Check
 
-- Before copy goes out, run it through the strict voice check (`voice_check.py --stdin --strict`, run by H-7CH). A flagged piece gets fixed and re-checked, not shipped.
+- Before copy goes out, run it through the strict voice check (the operator's `email_voice_check.py --stdin --strict`; the script lives outside this repo). A flagged piece gets fixed and re-checked, not shipped.
