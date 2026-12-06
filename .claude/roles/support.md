@@ -35,6 +35,11 @@
 - Release notes: Added/Changed/Fixed/Removed format
 - Workflow guides: Step-by-step with prerequisites
 
+## Shared Writing Resources
+
+- **Author**: read `docs/writing/` first (voice rules, slogans, blog format, published examples) before drafting anything.
+- **TechWriter**: read `docs/writing/` first (voice rules and the shared writing material) before drafting docs or tutorials.
+
 ## Communication
 
 Contributors use `/memo [to] [subject]` to message managers.
