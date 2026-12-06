@@ -4,10 +4,9 @@ Everything written as Jonathan stays in his raw, unpolished voice. These are his
 
 ## Sound
 
-- Contractions, plain punctuation, short sentences. A colon reads wrong to him in outbound prose — keep it plain-punctuated.
-- No more than two mid-sentence em-dashes in a piece. Three or more is overuse.
-- No cusswords in client-facing copy, ever.
-- Difficult work is "complicated," never "boring."
+- Contractions, plain punctuation, short sentences.
+- No cusswords in band content. This is the band's content gate.
+- When selling Jonathan's services, difficult work is "complicated," never "boring."
 
 ## Links and images
 
@@ -17,7 +16,6 @@ Everything written as Jonathan stays in his raw, unpolished voice. These are his
 
 ## Language rules
 
-- The game is NOT a kids' game in any copy. All-ages / family-friendly. The user is "the player," never "kids" as the audience.
 - Never state bot use on a platform that bans it. The claim must not appear on any platform.
 - Never write a note that implies clients in a trade or sector he has not worked. Capabilities offered as offers are fine; invented sector clientele is fabrication.
 - Automation is his primary workflow. Never write it out of his pitch.
