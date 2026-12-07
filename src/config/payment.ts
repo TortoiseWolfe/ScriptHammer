@@ -10,6 +10,7 @@
  * - NEXT_PUBLIC_SUPABASE_ANON_KEY - Supabase anonymous key (RLS protected)
  * - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY - Stripe publishable key
  * - NEXT_PUBLIC_PAYPAL_CLIENT_ID - PayPal client ID
+ * - NEXT_PUBLIC_PAYPAL_ENABLED - 'true' shows PayPal; anything else hides it (#1193)
  * - NEXT_PUBLIC_CASHAPP_CASHTAG - Cash App cashtag
  * - NEXT_PUBLIC_CHIME_SIGN - Chime sign
  *
@@ -106,6 +107,13 @@ export function validateStripeConfig(serverSide = false): void {
 
 export const paypalConfig = {
   clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '',
+  // PayPal is HIDDEN unless this is exactly 'true' (#1193). A client id alone does not
+  // show the button, because an id says nothing about whether the server holds working
+  // credentials for it. Production shipped a sandbox-only id that rendered a PayPal tab
+  // which could never take a payment. Set this to 'true' in the same change that puts
+  // live PayPal credentials on the server (PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET,
+  // PAYPAL_WEBHOOK_ID and PAYPAL_API_BASE=https://api-m.paypal.com).
+  enabled: process.env.NEXT_PUBLIC_PAYPAL_ENABLED === 'true',
   // Recurring billing Plan (operator-created in the PayPal dashboard / API);
   // the plan amount + interval live on the Plan object. Empty → the recurring
   // PayPal path shows a clear "not configured" error instead of silently
@@ -269,7 +277,7 @@ export const subscriptionConfig = {
 
 export const featureFlags = {
   stripeEnabled: !!stripeConfig.publishableKey,
-  paypalEnabled: !!paypalConfig.clientId,
+  paypalEnabled: !!paypalConfig.clientId && paypalConfig.enabled,
   cashAppEnabled: !!directPaymentConfig.cashAppCashtag,
   chimeEnabled: !!directPaymentConfig.chimeSign,
 } as const;
