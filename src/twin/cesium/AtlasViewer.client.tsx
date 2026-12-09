@@ -34,6 +34,7 @@ import {
   shouldAutoStart,
   type TourStop,
 } from './tour';
+import { parseAtlasFocus, resolveFocus, focusCamera } from './focus';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   buildingsToWgs84,
@@ -120,6 +121,12 @@ export default function AtlasViewer({ slug }: { slug: string }) {
   // a tour the user already cancelled by dragging or clicking stop.
   const autoStartedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // The year the site's lidar was flown (manifest.lidarFlownYear, #1580). The
+  // HUD and every card print it beside "measured": the chatt heights come from
+  // one 2015 flight, and an undated "measured" reads as current.
+  const [lidarFlownYear, setLidarFlownYear] = useState<number | undefined>(
+    undefined
+  );
   // 'wide' = widened via the baked buildings-wide.json (the default path,
   // #292); 'live' = widened via a real Overpass request (?live). Distinct
   // states so the HUD below can say which one actually happened instead of
@@ -150,6 +157,10 @@ export default function AtlasViewer({ slug }: { slug: string }) {
     let disposed = false;
     let viewer: Cesium.Viewer | null = null;
     const ac = new AbortController();
+    // `?way=` / `?place=` (#1580): open on one building or one point instead
+    // of the whole city. Read once, like `?notour`; a new query is a new
+    // navigation, which remounts this effect.
+    const focus = parseAtlasFocus(window.location.search);
 
     (async () => {
       try {
@@ -208,6 +219,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         // version. Come in from the south looking north up the corridor.
         const framing = await loadManifest(slug);
         if (disposed) return;
+        setLidarFlownYear(framing.lidarFlownYear);
         {
           // Frame the ATLAS extent, not `box`.
           //
@@ -326,13 +338,15 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         // deliberately outside the provenance palette (blue/green/orange/red/
         // yellow-ochre) — a selection colour must not read as a data value.
         const HI = Cesium.Color.fromCssColorString('#ffe14d');
-        const highlight = (st: TourStop) => {
+        // By id, not by stop: a `?way=` link (#1580) highlights a building that
+        // is no stop's subject.
+        const highlight = (id: number | undefined) => {
           if (hiRef.current) {
             v2.scene.primitives.remove(hiRef.current);
             hiRef.current = null;
           }
-          if (!st.target) return;
-          const b = placedRef.current.find((x) => x.id === st.target!.id);
+          if (id === undefined) return;
+          const b = placedRef.current.find((x) => x.id === id);
           if (!b) return;
           const { baseM, topM } = groundSpanM(b, sample);
           try {
@@ -367,7 +381,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         };
 
         const goTo = (st: TourStop) => {
-          highlight(st);
+          highlight(st.target?.id);
           v2.camera.flyTo({
             destination: Cesium.Cartesian3.fromDegrees(
               st.lon,
@@ -454,6 +468,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
                 hasStops: tourRef.current.stops.length > 0,
                 notour,
                 reducedMotion: reducedMotionRef.current,
+                linked: focus !== null,
               })
             ) {
               tourRef.current.play(tourRef.current.stops);
@@ -462,6 +477,55 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         };
         buildTour(placed);
         rebuildTourRef.current = buildTour;
+
+        // ── Focus link (#1580) ──────────────────────────────────────────────
+        // Applied once, the first time it resolves. A building outside the
+        // baked strip only exists after the wide set loads, so a miss here is
+        // tried again below rather than given up on.
+        let focusPending = focus !== null;
+        let focusedId: number | null = null;
+        const applyFocus = (list: AtlasBuilding[]) => {
+          if (!focus || !focusPending || !tourRef.current) return;
+          const t = resolveFocus(focus, tourRef.current.stops, list);
+          if (!t) return;
+          focusPending = false;
+          if (t.kind === 'stop') {
+            // The curated view: the stop's own camera and caption, no autoplay.
+            const stops = tourRef.current.stops;
+            setTour({ list: stops, i: t.index });
+            goTo(stops[t.index]);
+            return;
+          }
+          const cam = focusCamera(
+            { lon: t.lon, lat: t.lat, groundM: sample(t.lon, t.lat) },
+            focus.faceDeg ?? 0,
+            manifest.cosLat
+          );
+          v2.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(
+              cam.lon,
+              cam.lat,
+              cam.heightM
+            ),
+            orientation: {
+              heading: cam.headingRad,
+              pitch: cam.pitchRad,
+              roll: 0,
+            },
+          });
+          if (t.kind === 'building') {
+            focusedId = t.building.id;
+            highlight(t.building.id);
+            setSelected({
+              atlasId: t.building.id,
+              heightM: t.building.heightM,
+              rule: t.building.rule,
+              tags: t.building.tags,
+            });
+          }
+        };
+        applyFocus(placed);
+
         setReady(true);
         setStatus('');
 
@@ -508,6 +572,22 @@ export default function AtlasViewer({ slug }: { slug: string }) {
           );
           setLegend(legendOf(placedLive, colorByRef.current));
           rebuildTourRef.current?.(placedLive); // corners follow the live extremes
+          // A focus link to a building outside the baked strip resolves now.
+          applyFocus(placedLive);
+          // One that already resolved on the baked list showed a card with no
+          // tags (buildings.json carries none); give it the live entry's name
+          // and type. Only while that card is still the one on screen.
+          if (focusedId !== null) {
+            const id = focusedId;
+            const liveB = placedLive.find((b) => b.id === id);
+            if (liveB) {
+              setSelected((cur) =>
+                cur && cur.atlasId === id && !cur.tags
+                  ? { ...cur, heightM: liveB.heightM, tags: liveB.tags }
+                  : cur
+              );
+            }
+          }
           // Bind the non-null viewer the enclosing block already proved — the
           // closure outlives this scope and TS cannot narrow `viewer` inside it.
           const v = viewer;
@@ -599,6 +679,10 @@ export default function AtlasViewer({ slug }: { slug: string }) {
   // From the legend — the ONE tally. A second count source is what made the
   // headline read '0 buildings' over a correct 8031-building legend.
   const total = legend.reduce((a, r) => a + r.n, 0);
+  // The HUD's credit line names the flight year when the bake recorded one
+  // (#1580), so the page says how old its heights are.
+  const lidarNote =
+    lidarFlownYear != null ? `lidar flown ${lidarFlownYear}` : 'baked lidar';
 
   return (
     // THE SCENE IS THE PAGE (#301). `fixed; inset:0`, not `relative h-screen`.
@@ -657,9 +741,9 @@ export default function AtlasViewer({ slug }: { slug: string }) {
               : ready
                 ? `${total} buildings · ${
                     live === 'live'
-                      ? 'live OSM + baked lidar'
+                      ? `live OSM + ${lidarNote}`
                       : live === 'wide'
-                        ? 'baked OSM + baked lidar'
+                        ? `baked OSM + ${lidarNote}`
                         : live === 'loading'
                           ? isLiveQuery
                             ? 'baked · widening to live OSM…'
@@ -761,6 +845,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
               heightM: selected.heightM,
               rule: selected.rule,
               osmWayId: selected.atlasId,
+              lidarFlownYear,
             },
             // {} not undefined: a baked-only building has no tags but is still a
             // click, so the "untyped — tag it" ask (which keys off tags !==
@@ -777,6 +862,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
                   heightM: stop.target.heightM,
                   rule: stop.target.rule,
                   osmWayId: stop.target.id,
+                  lidarFlownYear,
                 }
               : undefined,
             tour: {

@@ -211,6 +211,17 @@ describe('shouldAutoStart', () => {
     ).toBe(false);
   });
 
+  it('a ?way= or ?place= link suppresses it — the link asked for one place (#1580)', () => {
+    expect(
+      shouldAutoStart({
+        hasStops: true,
+        notour: false,
+        reducedMotion: false,
+        linked: true,
+      })
+    ).toBe(false);
+  });
+
   it('no stops, no autoplay — never a tour that flies nowhere', () => {
     expect(
       shouldAutoStart({ hasStops: false, notour: false, reducedMotion: false })

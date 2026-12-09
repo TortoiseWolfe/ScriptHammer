@@ -6,6 +6,8 @@ import {
   unbucketedLadderTypes,
   heightBand,
   classify,
+  ruleLabel,
+  RULE_LABELS,
   TYPE_COLORS,
   RULE_COLORS,
   type AtlasBuilding,
@@ -211,5 +213,24 @@ describe('DEFAULT_COLOR_BY', () => {
   it('is a real ColorBy — a typo here would silently colour nothing', () => {
     const modes: ColorBy[] = ['provenance', 'type', 'height'];
     expect(modes).toContain(DEFAULT_COLOR_BY);
+  });
+});
+
+describe('ruleLabel (#1580)', () => {
+  it('dates a measured height with the flight year', () => {
+    expect(ruleLabel('lidar', 2015)).toBe(
+      'measured (USGS 3DEP lidar, flown 2015)'
+    );
+  });
+  it('falls back to the undated label when the bake recorded no year', () => {
+    expect(ruleLabel('lidar')).toBe(RULE_LABELS.lidar);
+  });
+  it('never puts a flight year on a height that was not measured', () => {
+    for (const rule of Object.keys(RULE_LABELS).filter((r) => r !== 'lidar')) {
+      expect(ruleLabel(rule, 2015)).toBe(RULE_LABELS[rule]);
+    }
+  });
+  it('shows an unknown rule as itself rather than nothing', () => {
+    expect(ruleLabel('mystery', 2015)).toBe('mystery');
   });
 });
