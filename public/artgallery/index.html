@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tantrum Art — Tantrum Art Collective</title>
+<meta name="description" content="Tantrum Art Collective — contemporary art, original pieces and commissions.">
+<meta property="og:title" content="Tantrum Art — Tantrum Art Collective">
+<meta property="og:description" content="Contemporary art, original pieces and commissions.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // Open dark when the link ends in #dark (Option B), before first paint.
+  if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';
+</script>
+</head>
+<body>
+<a class="skip-link" href="#gallery">Skip to gallery</a>
+
+<header class="site-header">
+  <a class="logo" href="#top">Tantrum&nbsp;Art</a>
+  <nav aria-label="Main navigation">
+    <a href="#top">Home</a>
+    <a href="#gallery">Gallery</a>
+    <a href="#about">About</a>
+    <a href="#commissions">Commissions</a>
+    <a href="#contact">Contact</a>
+  </nav>
+  <div class="header-actions">
+    <button id="theme-toggle" type="button" aria-label="Switch light / dark style">Dark</button>
+    <a class="btn btn-primary btn-small" href="#commissions">Commission a piece</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <section class="hero" aria-label="Introduction">
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+        <rect width="1200" height="700" fill="var(--color-paper)"/>
+        <circle cx="880" cy="180" r="230" fill="var(--color-terracotta)" opacity="0.85"/>
+        <circle cx="300" cy="520" r="170" fill="var(--color-ochre)" opacity="0.8"/>
+        <path d="M0 560 Q 300 420 600 540 T 1200 500 V700 H0 Z" fill="var(--color-charcoal)" opacity="0.9"/>
+        <path d="M0 620 Q 360 500 720 600 T 1200 580 V700 H0 Z" fill="var(--color-sienna)" opacity="0.85"/>
+        <rect x="140" y="120" width="26" height="300" fill="var(--color-charcoal)"/>
+        <rect x="196" y="120" width="10" height="300" fill="var(--color-concrete)"/>
+      </svg>
+    </div>
+    <div class="hero-text">
+      <p class="hero-kicker">Tantrum Art Collective</p>
+      <h1>Tantrum Art</h1>
+      <p class="hero-sub">Contemporary art — original pieces, made to be lived with.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="#gallery">Explore the Gallery</a>
+        <a class="btn btn-ghost" href="#contact">Contact</a>
+      </div>
+    </div>
+    <a class="scroll-hint" href="#featured" aria-label="Scroll down">↓</a>
+  </section>
+
+  <!-- FEATURED -->
+  <section id="featured" class="section featured">
+    <div class="featured-art">
+      <svg viewBox="0 0 600 720" role="img" aria-label="Placeholder artwork — featured piece photo goes here">
+        <rect width="600" height="720" fill="var(--color-paper)"/>
+        <circle cx="300" cy="270" r="150" fill="var(--color-terracotta)"/>
+        <path d="M60 720 L300 380 L540 720 Z" fill="var(--color-charcoal)"/>
+        <path d="M150 720 L300 500 L450 720 Z" fill="var(--color-ochre)"/>
+      </svg>
+      <span class="placeholder-tag">Placeholder — your featured piece here</span>
+    </div>
+    <div class="featured-text">
+      <p class="kicker">Featured piece</p>
+      <h2>[Title of the piece]</h2>
+      <p class="meta">[Medium] · [Year] · [Dimensions]</p>
+      <p>[A few lines about this piece in your words — what it is, why you made
+      it, what it feels like in a room. This is the story that sells it.]</p>
+      <p class="price">[$ price] <span class="badge badge-available">Available</span></p>
+      <a class="btn btn-primary" href="#contact">Purchase inquiry</a>
+    </div>
+  </section>
+
+  <!-- GALLERY -->
+  <section id="gallery" class="section">
+    <p class="kicker">The work</p>
+    <h2>Gallery</h2>
+    <p class="section-intro">Original pieces by the collective. Every image below is a
+    placeholder — your photos drop straight in.</p>
+    <div class="gallery-grid" id="gallery-grid"><!-- filled by script.js from artwork list --></div>
+  </section>
+
+  <!-- ABOUT -->
+  <section id="about" class="section about">
+    <p class="kicker">Who we are</p>
+    <h2>About the Collective</h2>
+    <div class="about-grid">
+      <article class="artist-card">
+        <div class="artist-photo" aria-hidden="true">CE</div>
+        <h3>Coventry Evans</h3>
+        <p>[Your bio in your words — who you are, what you make, why.]</p>
+      </article>
+      <article class="artist-card">
+        <div class="artist-photo" aria-hidden="true">+</div>
+        <h3>[Partner name]</h3>
+        <p>[Partner bio — one card per artist in the collective.]</p>
+      </article>
+      <article class="artist-card">
+        <div class="artist-photo" aria-hidden="true">+</div>
+        <h3>[Partner name]</h3>
+        <p>[Partner bio — add or remove cards as the collective changes.]</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- COMMISSIONS -->
+  <section id="commissions" class="section commissions">
+    <p class="kicker">Made for you</p>
+    <h2>Commissions</h2>
+    <ol class="steps">
+      <li><strong>Tell us the idea.</strong> Size, colors, the room it lives in, the feeling you want.</li>
+      <li><strong>We sketch and quote.</strong> You see the direction and the price before anything is final.</li>
+      <li><strong>We make it.</strong> Progress photos along the way, finished piece delivered or shipped.</li>
+    </ol>
+    <form class="commission-form" id="commission-form">
+      <label>Your name <input name="name" type="text" autocomplete="name" required></label>
+      <label>Your email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Your idea <textarea name="idea" rows="4" required placeholder="What would you like made?"></textarea></label>
+      <button class="btn btn-primary" type="submit">Send commission request</button>
+      <p class="form-note" id="form-note">Mockup form — wire it to email when the site goes live.</p>
+    </form>
+  </section>
+
+  <!-- CONTACT -->
+  <section id="contact" class="section contact">
+    <p class="kicker">Say hello</p>
+    <h2>Contact</h2>
+    <p>For purchases, commissions, or showing the work:</p>
+    <p class="contact-email"><a href="mailto:artist@tantrumart.com">artist@tantrumart.com</a></p>
+    <p class="meta">[Instagram] · [Facebook] · [Other socials]</p>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>© <span id="year"></span> Tantrum Art Collective. All artwork © the artists.</p>
+  <p class="meta">Mockup — placeholder art and text, ready for the real thing.</p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
