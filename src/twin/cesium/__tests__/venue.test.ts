@@ -1,0 +1,340 @@
+import { describe, it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  VENUE_FORWARD_AXIS,
+  glbPointToLonLat,
+  venueHeadingRad,
+  venueOriginHeightM,
+  venuePlacement,
+  withoutHidden,
+} from '../venue';
+import { buildingsToWgs84 } from '../buildings';
+import { describeTargets, enuYToEllipsoidalM, landmarkStops } from '../tour';
+import { metersPerDegree } from '@/lib/enu';
+import { elevationAt } from '@/world/terrainSample';
+import {
+  validateManifest,
+  type Building,
+  type TerrainGrid,
+  type VenueModel,
+} from '@/lib/manifest';
+import {
+  loadSiteConfig,
+  siteManifestBlock,
+} from '../../../../scripts/bake/site-config';
+
+const read = (rel: string) => readFileSync(join(process.cwd(), rel));
+const readJson = <T>(rel: string) =>
+  JSON.parse(read(rel).toString('utf8')) as T;
+
+// The numbers the venue lane was handed, written out so a drift in the config
+// or the manifest fails here, not as a model that quietly sits 90 m away.
+const LUPTON: VenueModel = {
+  name: 'Lupton Building',
+  file: 'venue/lupton-venue.glb',
+  lat: 35.04359627,
+  lon: -85.30953,
+  headingDeg: 0.9714,
+  groundOffsetM: 0.12,
+  anchorLat: 35.04426,
+  anchorLon: -85.308694,
+  hideBuildingIds: [150237332],
+  source: 'USGS 3DEP LiDAR (public domain)',
+};
+const LUPTON_WAY = 150237332;
+
+describe('venueHeadingRad: the heading maths', () => {
+  it('turns config degrees into Cesium radians without flipping the sign', () => {
+    expect(venueHeadingRad(0)).toBe(0);
+    expect(venueHeadingRad(90)).toBeCloseTo(Math.PI / 2, 12);
+    expect(venueHeadingRad(0.9714)).toBeCloseTo(0.016954, 6);
+    // grid north is CLOCKWISE of true north here, and Cesium heading is
+    // clockwise-positive: the shipped heading must come out positive.
+    expect(venueHeadingRad(LUPTON.headingDeg)).toBeGreaterThan(0);
+    expect(venueHeadingRad(-0.9714)).toBeLessThan(0);
+  });
+});
+
+describe('venueOriginHeightM: the height maths', () => {
+  it('drops the origin by the amount the ground sits above the model zero', () => {
+    // LiDAR ground at the anchor is 0.12 m ABOVE the model's zero, so the zero
+    // goes 0.12 m BELOW the atlas's terrain there.
+    expect(venueOriginHeightM(179.5, 0.12)).toBeCloseTo(179.38, 10);
+    expect(venueOriginHeightM(179.5, 0)).toBe(179.5);
+    expect(venueOriginHeightM(179.5, -0.5)).toBeCloseTo(180.0, 10);
+  });
+});
+
+describe('venuePlacement: where the origin goes', () => {
+  it('samples the terrain at the ANCHOR, not at the origin', () => {
+    const sample = vi.fn(() => 180);
+    const p = venuePlacement(LUPTON, sample);
+    expect(sample).toHaveBeenCalledTimes(1);
+    // (lon, lat) order, the atlas sampler's own
+    expect(sample).toHaveBeenCalledWith(-85.308694, 35.04426);
+    expect(p.heightM).toBeCloseTo(179.88, 10);
+    expect(p.lon).toBe(-85.30953);
+    expect(p.lat).toBe(35.04359627);
+    expect(p.headingRad).toBeCloseTo(0.016954, 6);
+    expect(p.pitchRad).toBe(0);
+    expect(p.rollRad).toBe(0);
+  });
+  it('follows the sampler, so the model rides whatever surface the atlas draws', () => {
+    const lo = venuePlacement(LUPTON, () => 100).heightM;
+    const hi = venuePlacement(LUPTON, () => 160).heightM;
+    expect(hi - lo).toBeCloseTo(60, 10);
+  });
+});
+
+describe('withoutHidden: the OSM hide', () => {
+  const list = [{ id: 1 }, { id: LUPTON_WAY }, { id: 3 }, { id: 4 }];
+  it('drops exactly the hidden way ids and keeps the rest in order', () => {
+    expect(withoutHidden(list, [LUPTON_WAY])).toEqual([
+      { id: 1 },
+      { id: 3 },
+      { id: 4 },
+    ]);
+    expect(withoutHidden(list, new Set([1, 4]))).toEqual([
+      { id: LUPTON_WAY },
+      { id: 3 },
+    ]);
+  });
+  it('is a no-op for nothing to hide, or an id that is not there', () => {
+    expect(withoutHidden(list, [])).toEqual(list);
+    expect(withoutHidden(list, [999])).toEqual(list);
+    // a copy, never the caller's own array: addBuildings must not alias placedRef
+    expect(withoutHidden(list, [])).not.toBe(list);
+  });
+  it('does not touch its input', () => {
+    const before = JSON.stringify(list);
+    withoutHidden(list, [LUPTON_WAY]);
+    expect(JSON.stringify(list)).toBe(before);
+  });
+});
+
+describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
+  const manifest = validateManifest(
+    readJson('public/twins/chatt/manifest.json'),
+    'chatt'
+  );
+
+  it('carries the placement numbers exactly', () => {
+    expect(manifest.site.venueModel).toEqual(
+      expect.objectContaining({
+        name: 'Lupton Building',
+        file: 'venue/lupton-venue.glb',
+        lat: 35.04359627,
+        lon: -85.30953,
+        headingDeg: 0.9714,
+        groundOffsetM: 0.12,
+        anchorLat: 35.04426,
+        anchorLon: -85.308694,
+        hideBuildingIds: [LUPTON_WAY],
+      })
+    );
+  });
+  it('is exactly what the bake would write from sites/chatt.json', () => {
+    // manifest.json is hand-edited here because the bake needs the network;
+    // this keeps the edit honest against the config the bake reads.
+    const block = siteManifestBlock(loadSiteConfig('chatt'));
+    expect(manifest.site.venueModel).toEqual(block.venueModel);
+    expect(manifest.site.tour).toEqual(block.tour);
+  });
+  it('points at a GLB that is in the repo and is the measured one', () => {
+    const glb = read(`public/twins/chatt/${manifest.site.venueModel!.file}`);
+    expect(glb.length).toBe(224172);
+    expect(createHash('sha256').update(glb).digest('hex')).toBe(
+      '23b6bd9439a73ed05ff7f749527f3465bc3b6f9f86c9a6b34aa0852930b462cb'
+    );
+  });
+  it('hides a way that really is in the baked buildings, and only that one', () => {
+    const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
+    const placed = buildingsToWgs84(manifest, baked, manifest.vectorOffsetM);
+    const hide = manifest.site.venueModel!.hideBuildingIds;
+    expect(placed.some((b) => b.id === LUPTON_WAY)).toBe(true);
+    const drawn = withoutHidden(placed, hide);
+    expect(drawn).toHaveLength(placed.length - 1);
+    expect(drawn.some((b) => b.id === LUPTON_WAY)).toBe(false);
+  });
+});
+
+// ── Does the model land on its own footprint? ────────────────────────────────
+//
+// The brief's "heading/height math" is the easy half. The half that fails
+// silently is the AXES: a GLB that is 90 degrees off, or turned the wrong way
+// by 0.97 degrees, still renders as a building. So this reads the shipped GLB's
+// own extents, places them with the same transform the atlas applies, and asks
+// whether the OSM outline of the Lupton (way 150237332, from the baked data)
+// falls on them.
+
+interface Gltf {
+  nodes: { name?: string; scale?: number[] }[];
+  meshes: { primitives: { attributes: { POSITION: number } }[] }[];
+  accessors: { min?: number[]; max?: number[] }[];
+}
+
+function glbExtentsMetres(rel: string) {
+  const buf = read(rel);
+  expect(buf.readUInt32LE(0)).toBe(0x46546c67); // 'glTF'
+  const jsonLen = buf.readUInt32LE(12);
+  expect(buf.readUInt32LE(16)).toBe(0x4e4f534a); // 'JSON'
+  const g = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as Gltf;
+  const root = g.nodes.find((n) => n.name === 'SketchUp');
+  const s = root?.scale?.[0] ?? 1; // inches -> metres on the root node
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of g.meshes) {
+    for (const p of m.primitives) {
+      const a = g.accessors[p.attributes.POSITION];
+      for (let i = 0; i < 3; i++) {
+        lo[i] = Math.min(lo[i], a.min![i] * s);
+        hi[i] = Math.max(hi[i], a.max![i] * s);
+      }
+    }
+  }
+  return { lo, hi };
+}
+
+describe('the model lands on the Lupton outline', () => {
+  const manifest = validateManifest(
+    readJson('public/twins/chatt/manifest.json'),
+    'chatt'
+  );
+  const venue = manifest.site.venueModel!;
+  const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
+  const way = buildingsToWgs84(manifest, baked, manifest.vectorOffsetM).find(
+    (b) => b.id === LUPTON_WAY
+  )!;
+  const { lo, hi } = glbExtentsMetres(`public/twins/chatt/${venue.file}`);
+
+  it('reads the GLB as the 52.6 x 33.1 x 28.6 m object it is described as', () => {
+    expect(hi[0] - lo[0]).toBeCloseTo(52.58, 1);
+    expect(hi[2] - lo[2]).toBeCloseTo(33.08, 1);
+    expect(hi[1] - lo[1]).toBeCloseTo(28.56, 1);
+  });
+
+  // Turn the OSM outline into the GLB's own frame (the inverse of the
+  // placement) and compare its four extremes with the model's. A rectangle's
+  // extremes in the model's grid are the footprint's, so each edge must agree
+  // to about a metre (LiDAR vs a hand-traced OSM outline).
+  const edgeResidualsM = (headingDeg: number, swapAxes: boolean) => {
+    const { mPerDegLat, mPerDegLon } = metersPerDegree(venue.lat);
+    const h = (headingDeg * Math.PI) / 180;
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let i = 0; i < way.lonLat.length; i += 2) {
+      const e = (way.lonLat[i] - venue.lon) * mPerDegLon;
+      const n = (way.lonLat[i + 1] - venue.lat) * mPerDegLat;
+      // undo the clockwise turn
+      const e0 = e * Math.cos(h) - n * Math.sin(h);
+      const n0 = e * Math.sin(h) + n * Math.cos(h);
+      // forwardAxis X: glTF (x, z) = (east, -north); the default Z is (north, east)
+      xs.push(swapAxes ? n0 : e0);
+      zs.push(swapAxes ? e0 : -n0);
+    }
+    return [
+      Math.min(...xs) - lo[0],
+      Math.max(...xs) - hi[0],
+      Math.min(...zs) - lo[2],
+      Math.max(...zs) - hi[2],
+    ];
+  };
+  const worst = (r: number[]) => Math.max(...r.map(Math.abs));
+
+  it('puts every edge of the footprint within 1.5 m of the OSM outline', () => {
+    expect(VENUE_FORWARD_AXIS).toBe('X');
+    expect(worst(edgeResidualsM(venue.headingDeg, false))).toBeLessThan(1.5);
+  });
+  it('would NOT, with the heading turned the wrong way', () => {
+    expect(worst(edgeResidualsM(-venue.headingDeg, false))).toBeGreaterThan(
+      1.5
+    );
+  });
+  it('would NOT, with Cesium default forward axis (a 90 degree error)', () => {
+    expect(worst(edgeResidualsM(venue.headingDeg, true))).toBeGreaterThan(20);
+  });
+
+  it('glbPointToLonLat puts the GLB centre on the outline centre (same maths as above, forwards)', () => {
+    const c: [number, number, number] = [
+      (lo[0] + hi[0]) / 2,
+      0,
+      (lo[2] + hi[2]) / 2,
+    ];
+    const at = glbPointToLonLat(venue, c);
+    // The OSM ring is CLOSED (its first vertex is repeated last); averaging all
+    // five points would pull the centre a corner-fifth toward vertex 0 (6 m).
+    const ring = way.lonLat.slice(0, way.lonLat.length - 2);
+    expect(way.lonLat.slice(-2)).toEqual(way.lonLat.slice(0, 2));
+    let cx = 0;
+    let cy = 0;
+    const n = ring.length / 2;
+    for (let i = 0; i < ring.length; i += 2) {
+      cx += ring[i] / n;
+      cy += ring[i + 1] / n;
+    }
+    const { mPerDegLat, mPerDegLon } = metersPerDegree(venue.lat);
+    const off = Math.hypot(
+      (at.lon - cx) * mPerDegLon,
+      (at.lat - cy) * mPerDegLat
+    );
+    expect(off).toBeLessThan(1.5);
+    // and a point 100 m up the GLB's own north (-z) lands north on the globe
+    const north = glbPointToLonLat({ ...venue, headingDeg: 0 }, [0, 0, -100]);
+    expect(north.lat - venue.lat).toBeCloseTo(100 / mPerDegLat, 10);
+    expect(north.lon).toBeCloseTo(venue.lon, 10);
+    // heading is clockwise: the GLB's east swings toward the south
+    const east = glbPointToLonLat(venue, [100, 0, 0]);
+    expect(east.lat).toBeLessThan(venue.lat);
+  });
+});
+
+// ── The tour stop ────────────────────────────────────────────────────────────
+
+describe('the Lupton tour stop', () => {
+  const manifest = validateManifest(
+    readJson('public/twins/chatt/manifest.json'),
+    'chatt'
+  );
+  const fine = readJson<TerrainGrid>('public/twins/chatt/terrain.json');
+  const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
+  const placed = buildingsToWgs84(manifest, baked, manifest.vectorOffsetM);
+  const stops = describeTargets(
+    landmarkStops(manifest, fine),
+    placed,
+    manifest.cosLat
+  );
+  const stop = stops.find((s) => s.name === 'Lupton Building')!;
+
+  it('exists, and is aimed at the Lupton rather than at a neighbour', () => {
+    expect(stop).toBeDefined();
+    expect(stop.target?.id).toBe(LUPTON_WAY);
+    expect(stop.target?.rule).toBe('lidar');
+  });
+  it('keeps the camera above the ground and the aim point on it', () => {
+    const w = manifest.site.tour!.find((t) => t.name === 'Lupton Building')!;
+    const geoid = manifest.geoidOffsetM ?? 0;
+    const groundAt = (x: number, z: number) =>
+      elevationAt(fine, manifest, x, z) + geoid;
+    expect(stop.heightM - groundAt(w.pos[0], w.pos[2])).toBeGreaterThan(60);
+    const lookAbove =
+      enuYToEllipsoidalM(manifest, fine, w.look[1]) -
+      groundAt(w.look[0], w.look[2]);
+    expect(lookAbove).toBeGreaterThan(0);
+    expect(lookAbove).toBeLessThan(30);
+    // looks down at the building, not across it
+    expect(stop.pitchRad).toBeLessThan(-0.3);
+  });
+  it('says only what is known: address, suite, built-about, no floor count or event date', () => {
+    const b = stop.blurb;
+    expect(b).toContain('1010 Georgia Ave');
+    expect(b).toContain('Suite 300');
+    expect(b).toContain('The Enterprise Center');
+    expect(b).toMatch(/about 1910/);
+    expect(b).not.toMatch(/\bfloors?\b|\bstor(?:y|ies)\b|\blevels?\b/i);
+    expect(b).not.toMatch(
+      /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i
+    );
+  });
+});

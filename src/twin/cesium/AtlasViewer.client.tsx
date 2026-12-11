@@ -21,10 +21,12 @@ import 'cesium/Build/Cesium/Widgets/widgets.css';
 import {
   loadManifest,
   loadSiteJson,
+  siteAssetUrl,
   type Building,
   type TerrainGrid,
 } from '@/lib/manifest';
 import { createBakedTerrainProvider, sampleEllipsoidalM } from './terrain';
+import { venuePlacement, withoutHidden, VENUE_FORWARD_AXIS } from './venue';
 import { fetchLiveBuildings, atlasBoxFor } from './overpass';
 import {
   landmarkStops,
@@ -50,6 +52,19 @@ import {
   addressOf,
   type BuildingCardModel,
 } from './BuildingCard';
+
+/** The venue model's load state, published on window.__atlas.venue. */
+interface VenueProbe {
+  /** The manifest declares a venueModel at all. */
+  configured: boolean;
+  /** The glTF finished loading and is drawing. */
+  ready: boolean;
+  error: string | null;
+  /** The numbers handed to Cesium (see venue.ts), once computed. */
+  placement: ReturnType<typeof venuePlacement> | null;
+  /** OSM way ids currently left out of the drawing. */
+  hidden: number[];
+}
 
 /** The `id` payload attached to each building GeometryInstance, and what
  *  scene.pick() hands back. Distinct from a Cesium Entity — Primitive ids are
@@ -257,6 +272,22 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         viewer.terrainProvider = createBakedTerrainProvider(manifest, terrain);
         const sample = (lon: number, lat: number) =>
           sampleEllipsoidalM(manifest, terrain, lon, lat);
+        // OSM ways the venue model stands in for. Filled only once the model
+        // has really loaded (see "Venue model" below), so a missing or broken
+        // GLB leaves the plain OSM outline on the map instead of a hole.
+        // placedRef keeps the FULL list: tour targets and the probe read the
+        // data, only what is DRAWN (and counted in the legend) is filtered.
+        const hiddenIds = new Set<number>();
+        const shown = (l: AtlasBuilding[]) => withoutHidden(l, hiddenIds);
+        // What a capture script needs to prove the model is where the numbers
+        // say: mutated as the load progresses, read through window.__atlas.
+        const venueProbe: VenueProbe = {
+          configured: manifest.site.venueModel != null,
+          ready: false,
+          error: null,
+          placement: null,
+          hidden: [],
+        };
 
         setStatus(`projecting ${buildings.length} buildings…`);
         const placed = buildingsToWgs84(
@@ -293,6 +324,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
               manifest: typeof manifest;
               placed: { current: AtlasBuilding[] };
               tour: { current: unknown };
+              venue: VenueProbe;
             };
           }
         ).__atlas = {
@@ -302,18 +334,24 @@ export default function AtlasViewer({ slug }: { slug: string }) {
           manifest,
           placed: placedRef,
           tour: tourRef,
+          venue: venueProbe,
         };
         primRef.current = addBuildings(
           viewer,
-          placed,
+          shown(placed),
           sample,
           colorByRef.current
         );
-        setLegend(legendOf(placed, colorByRef.current));
+        setLegend(legendOf(shown(placed), colorByRef.current));
         rebuildRef.current = (m: ColorBy) => {
           if (primRef.current) viewer!.scene.primitives.remove(primRef.current);
-          primRef.current = addBuildings(viewer!, placedRef.current, sample, m);
-          setLegend(legendOf(placedRef.current, m));
+          primRef.current = addBuildings(
+            viewer!,
+            shown(placedRef.current),
+            sample,
+            m
+          );
+          setLegend(legendOf(shown(placedRef.current), m));
         };
 
         // ── Tour ────────────────────────────────────────────────────────────
@@ -332,6 +370,9 @@ export default function AtlasViewer({ slug }: { slug: string }) {
             hiRef.current = null;
           }
           if (!st.target) return;
+          // The venue model IS this building now; a yellow box over it would
+          // be a second, wrong outline of the same thing.
+          if (hiddenIds.has(st.target.id)) return;
           const b = placedRef.current.find((x) => x.id === st.target!.id);
           if (!b) return;
           const { baseM, topM } = groundSpanM(b, sample);
@@ -465,6 +506,60 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         setReady(true);
         setStatus('');
 
+        // ── Venue model ─────────────────────────────────────────────────────
+        // A measured model of one real building, standing where its OSM outline
+        // is. Optional: a manifest without `venueModel` never enters this block,
+        // so the atlas draws exactly what it drew before. Not awaited — the
+        // baked layer is already up and the wide set below must not wait on a
+        // 224 KB glTF. See venue.ts for the axis convention and the numbers.
+        const venue = manifest.site.venueModel;
+        if (venue) {
+          const placement = venuePlacement(venue, sample);
+          venueProbe.placement = placement;
+          void (async () => {
+            try {
+              const model = await Cesium.Model.fromGltfAsync({
+                url: siteAssetUrl(slug, venue.file),
+                modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(
+                  Cesium.Cartesian3.fromDegrees(
+                    placement.lon,
+                    placement.lat,
+                    placement.heightM
+                  ),
+                  new Cesium.HeadingPitchRoll(
+                    placement.headingRad,
+                    placement.pitchRad,
+                    placement.rollRad
+                  )
+                ),
+                // The GLB is grid-aligned (x east, -z north): see venue.ts.
+                forwardAxis: Cesium.Axis[VENUE_FORWARD_AXIS],
+              });
+              if (disposed || viewer!.isDestroyed()) {
+                model.destroy();
+                return;
+              }
+              // Hide the OSM outline only once the model is really there, then
+              // redraw the buildings without it.
+              model.readyEvent.addEventListener(() => {
+                if (disposed) return;
+                for (const id of venue.hideBuildingIds) hiddenIds.add(id);
+                venueProbe.hidden = [...hiddenIds];
+                venueProbe.ready = true;
+                rebuildRef.current?.(colorByRef.current);
+              });
+              model.errorEvent.addEventListener((e: unknown) => {
+                venueProbe.error = e instanceof Error ? e.message : String(e);
+              });
+              viewer!.scene.primitives.add(model);
+            } catch (e) {
+              // A broken GLB must not take the atlas with it: the plain OSM
+              // outline stays, and the reason is on the probe.
+              venueProbe.error = e instanceof Error ? e.message : String(e);
+            }
+          })();
+        }
+
         // Then widen to the baked civic extent (#292's default path — this
         // only becomes a LIVE Overpass fetch behind ?live). The baked box is a
         // 1.46 km diorama corridor; buildings-wide.json widens it to the full
@@ -502,19 +597,24 @@ export default function AtlasViewer({ slug }: { slug: string }) {
           placedRef.current = placedLive;
           primRef.current = addBuildings(
             viewer,
-            placedLive,
+            shown(placedLive),
             sample,
             colorByRef.current
           );
-          setLegend(legendOf(placedLive, colorByRef.current));
+          setLegend(legendOf(shown(placedLive), colorByRef.current));
           rebuildTourRef.current?.(placedLive); // corners follow the live extremes
           // Bind the non-null viewer the enclosing block already proved — the
           // closure outlives this scope and TS cannot narrow `viewer` inside it.
           const v = viewer;
           rebuildRef.current = (m: ColorBy) => {
             if (primRef.current) v.scene.primitives.remove(primRef.current);
-            primRef.current = addBuildings(v, placedRef.current, sample, m);
-            setLegend(legendOf(placedRef.current, m));
+            primRef.current = addBuildings(
+              v,
+              shown(placedRef.current),
+              sample,
+              m
+            );
+            setLegend(legendOf(shown(placedRef.current), m));
           };
           // fetchLiveBuildings resolves on BOTH paths (the default fetch of
           // buildings-wide.json AND the ?live Overpass query) — isLiveQuery
