@@ -65,6 +65,11 @@ export interface Manifest {
   drape: { path: string; width: number; height: number; mpp: number };
   provenance: string;
   fetchedAt: string;
+  /** The year the lidar behind every `rule: 'lidar'` height was flown (2015
+   *  for chatt). A "measured" label with no date reads as current; this is
+   *  what lets the page say how old the measurement is. Absent when the site
+   *  has no lidar, or on manifests baked before the field existed. */
+  lidarFlownYear?: number;
   ruleHistogram: Record<string, number>;
   /** The #233 vector correction APPLIED to every baked ring (metres, +x east
    *  / +z south). Distinct from `registration.offsetM`, which is the RESIDUAL
@@ -180,6 +185,15 @@ export function validateManifest(m: unknown, slug: string): Manifest {
     fail('groundHm must be a positive number');
   if (typeof man.drape?.path !== 'string' || man.drape.path.length === 0)
     fail('drape.path missing');
+  if (
+    man.lidarFlownYear != null &&
+    !(
+      Number.isInteger(man.lidarFlownYear) &&
+      man.lidarFlownYear >= 1990 &&
+      man.lidarFlownYear <= 2100
+    )
+  )
+    fail('lidarFlownYear must be a whole year');
   const site = man.site;
   if (typeof site !== 'object' || site === null)
     fail('site block missing — rebake with `pnpm bake --site <slug>`');

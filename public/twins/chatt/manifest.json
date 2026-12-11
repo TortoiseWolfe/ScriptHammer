@@ -4,8 +4,9 @@
   "groundHm": 5791.1,
   "cosLat": 0.8197131890928896,
   "drape": { "path": "drape.jpg", "width": 2433, "height": 7938, "mpp": 0.6 },
-  "provenance": "\u00a9 OpenStreetMap \u00b7 USGS 3DEP 1m \u00b7 TDOT Aerial Surveys \u00b7 Microsoft Buildings \u00b7 USGS 3DEP Lidar \u00b7 3D models \u00a9 their authors via 3D Warehouse",
+  "provenance": "\u00a9 OpenStreetMap \u00b7 USGS 3DEP 1m \u00b7 TDOT Aerial Surveys \u00b7 Microsoft Buildings \u00b7 USGS 3DEP Lidar, flown 2015 \u00b7 3D models \u00a9 their authors via 3D Warehouse",
   "fetchedAt": "2026-07-19T16:28:11.529Z",
+  "lidarFlownYear": 2015,
   "ruleHistogram": {
     "height": 96,
     "levels": 4,
@@ -71,6 +72,13 @@
         "dwell": 5,
         "name": "Republic Centre",
         "blurb": "At 300 ft / 21 floors, Chattanooga's tallest building \u2014 the downtown skyline's anchor."
+      },
+      {
+        "pos": [88, 195, -1176],
+        "look": [-85, 35, -1076],
+        "dwell": 6,
+        "name": "Edney Innovation Center",
+        "blurb": "The Enterprise Center is on the 5th floor of this 11-storey building at 1100 Market St. The entrance is on East 11th Street."
       },
       {
         "pos": [120, 300, 120],
