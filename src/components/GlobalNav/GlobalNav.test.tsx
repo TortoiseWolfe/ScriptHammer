@@ -23,6 +23,21 @@ vi.mock('@/extensions/house-band', () => ({
   },
 }));
 
+// A client-side `next/link` also renders an <a>, so `tagName === 'A'` cannot tell it from the
+// plain anchor a `reload: true` entry renders (#1571). This stand-in marks the client Link, so a
+// test can assert an entry is NOT one: the plain anchor has no such attribute.
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} data-next-link="client" {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 
@@ -183,6 +198,8 @@ describe('GlobalNav destinations', () => {
     // nav would keep the current renderer and atlas↔diorama could never switch.
     const atlas = screen.getByRole('menuitem', { name: 'Atlas' });
     expect(atlas.tagName).toBe('A');
+    // tagName alone passes for a next/link too; this is the part that fails without reload:true.
+    expect(atlas).not.toHaveAttribute('data-next-link');
     expect(atlas.getAttribute('href')).toContain('/chatt');
   });
 
@@ -193,6 +210,7 @@ describe('GlobalNav destinations', () => {
     await u.click(screen.getByRole('button', { name: 'Demos' }));
     const bandLink = screen.getByRole('menuitem', { name: 'Band' });
     expect(bandLink.tagName).toBe('A');
+    expect(bandLink).not.toHaveAttribute('data-next-link');
     expect(bandLink.getAttribute('href')).toContain('/band');
   });
 });

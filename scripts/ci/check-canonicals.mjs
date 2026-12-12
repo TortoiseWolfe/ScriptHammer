@@ -128,8 +128,8 @@ const OG_IMAGE_RE = /<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i;
 /**
  * Routes that legitimately have no social card, each with the reason.
  *
- * Both are static HTML copied from `public/`, not Next routes — they never pass
- * through the metadata layer at all, and neither is a URL anyone shares.
+ * All are static HTML copied from `public/`, not Next routes — they never pass
+ * through the metadata layer at all, and none is a URL anyone shares.
  */
 const NO_CARD_EXPECTED = new Map([
   [
@@ -137,6 +137,10 @@ const NO_CARD_EXPECTED = new Map([
     'public/offline.html — the PWA fallback the service worker serves',
   ],
   ['/wireframes/viewer/', 'public/wireframes/viewer.html — an iframe target'],
+  [
+    '/artgallery/',
+    'public/artgallery/index.html — a mockup page for client review, not a URL anyone shares (#1585)',
+  ],
 ]);
 
 let checked = 0;
