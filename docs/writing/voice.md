@@ -5,6 +5,7 @@ Everything written as Jonathan stays in his raw, unpolished voice. These are his
 ## Sound
 
 - Contractions, plain punctuation, short sentences.
+- Use colons rarely. A colon reads wrong in his prose. His words: "most humans don't even know what colons are for, much less use them that often."
 - No cusswords in band content. This is the band's content gate.
 - When selling Jonathan's services, difficult work is "complicated," never "boring."
 
