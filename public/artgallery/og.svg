@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#F7FAFC"/>
+  <circle cx="950" cy="150" r="200" fill="#ED8936" opacity="0.85"/>
+  <circle cx="220" cy="480" r="140" fill="#F6E05E" opacity="0.8"/>
+  <path d="M0 500 Q 300 380 600 480 T 1200 450 V630 H0 Z" fill="#2D3748"/>
+  <path d="M0 560 Q 360 460 720 540 T 1200 520 V630 H0 Z" fill="#DD6B20" opacity="0.9"/>
+  <text x="90" y="240" font-family="Georgia, serif" font-size="96" font-weight="700" fill="#2D3748">Tantrum Art</text>
+  <text x="94" y="310" font-family="Helvetica, Arial, sans-serif" font-size="34" letter-spacing="6" fill="#DD6B20">TANTRUM ART COLLECTIVE</text>
+</svg>
