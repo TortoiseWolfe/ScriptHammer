@@ -19,6 +19,8 @@ const eslintConfig = [
       'node_modules/**',
       '.next/**',
       '.next-basepath/**',
+      // Throwaway build folders of the rendered-proof servers (one distDir per port).
+      '.next-proof-*/**',
       'out/**',
       'out-basepath/**',
       'serve-root/**',
