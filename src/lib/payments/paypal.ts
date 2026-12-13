@@ -5,6 +5,7 @@
 
 import { paypalConfig } from '@/config/payment';
 import { createLogger } from '@/lib/logger';
+import { assertServerMode } from '@/lib/payments/paypal-mode';
 import { supabase } from '@/lib/supabase/client';
 
 const logger = createLogger('payments:paypal');
@@ -105,7 +106,8 @@ export async function createPayPalOrder(
     throw new Error(error.error || 'Failed to create PayPal order');
   }
 
-  const { orderId } = await response.json();
+  const { orderId, env } = await response.json();
+  assertServerMode(env, paypalConfig.env);
   return orderId;
 }
 
@@ -192,7 +194,8 @@ export async function createPayPalSubscription(
     throw new Error(error.error || 'Failed to create PayPal subscription');
   }
 
-  const { subscriptionId } = await response.json();
+  const { subscriptionId, env } = await response.json();
+  assertServerMode(env, paypalConfig.env);
   return subscriptionId;
 }
 

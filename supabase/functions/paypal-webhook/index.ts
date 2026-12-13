@@ -4,6 +4,7 @@
  */
 
 import { advanceOrderAndNotify } from '../_shared/advance-order.ts';
+import { paypalApiBase } from '../_shared/paypal.ts';
 import { assertSameCharge, retryable } from '../_shared/second-charge.ts';
 import {
   claimWebhookEvent,
@@ -37,11 +38,9 @@ const paypalClientId =
   Deno.env.get('NEXT_PUBLIC_PAYPAL_CLIENT_ID')!;
 const paypalClientSecret = Deno.env.get('PAYPAL_CLIENT_SECRET')!;
 const paypalWebhookId = Deno.env.get('PAYPAL_WEBHOOK_ID')!;
-// Same base + sandbox default as the outbound PayPal fns. Hardcoding the
-// LIVE host here meant sandbox creds could never verify a single sandbox
-// webhook event (401 at oauth → every delivery rejected).
-const PAYPAL_API =
-  Deno.env.get('PAYPAL_API_BASE') ?? 'https://api-m.sandbox.paypal.com';
+// Same PAYPAL_ENV setting as the outbound PayPal fns. A hardcoded host here once meant
+// sandbox creds could never verify a sandbox webhook event (401 at oauth, every delivery rejected).
+const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
 
 // Days a past-due subscription stays usable before expiring. Mirrors
 // subscriptionConfig.gracePeriodDays in src/config/payment.ts (kept in sync

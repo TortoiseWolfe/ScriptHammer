@@ -14,6 +14,45 @@
 
 export type EnvReader = (name: string) => string | undefined;
 
+/**
+ * ONE SETTING DECIDES WHICH PAYPAL (#1193). `PAYPAL_ENV` is `sandbox` or `live`.
+ *
+ * Before this, the server read `PAYPAL_API_BASE` and fell back to the sandbox host, while the
+ * browser had no mode at all: a sandbox client id on a live store looked configured and nothing
+ * compared the two halves. Now the API base is derived from the one name, the functions report it
+ * back (`env` in the order response), and the browser refuses an answer from the other mode.
+ *
+ * Unset means `sandbox`: the direction where a mistake cannot move real money (live credentials
+ * sent to the sandbox host get a 401). Any other value throws instead of guessing.
+ * `PAYPAL_API_BASE` is retired; if it is still set and disagrees, that throws too.
+ */
+export type PayPalEnv = 'sandbox' | 'live';
+
+export const PAYPAL_API_BASES: Record<PayPalEnv, string> = {
+  sandbox: 'https://api-m.sandbox.paypal.com',
+  live: 'https://api-m.paypal.com',
+};
+
+export function paypalEnv(readEnv: EnvReader): PayPalEnv {
+  const raw = (readEnv('PAYPAL_ENV') ?? '').trim();
+  if (raw === '') return 'sandbox';
+  if (raw === 'sandbox' || raw === 'live') return raw;
+  throw new Error(`PAYPAL_ENV must be 'sandbox' or 'live', got '${raw}'`);
+}
+
+export function paypalApiBase(readEnv: EnvReader): string {
+  const env = paypalEnv(readEnv);
+  const base = PAYPAL_API_BASES[env];
+  const legacy = (readEnv('PAYPAL_API_BASE') ?? '').trim().replace(/\/+$/, '');
+  if (legacy !== '' && legacy !== base) {
+    throw new Error(
+      `PAYPAL_API_BASE (${legacy}) disagrees with PAYPAL_ENV=${env} (${base}). ` +
+        'Delete PAYPAL_API_BASE; PAYPAL_ENV is the only setting.'
+    );
+  }
+  return base;
+}
+
 export async function getPayPalAccessToken(
   apiBase: string,
   readEnv: EnvReader,
