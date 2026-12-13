@@ -17,6 +17,7 @@
 /.next/
 /.next-basepath/
 /.next-ci/
+/.next-proof-*/
 /out/
 # basePath E2E (#157): prefixed export + symlink wrapper dir
 /out-basepath/

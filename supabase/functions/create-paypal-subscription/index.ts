@@ -45,7 +45,7 @@
  * NOTES
  *   - No payment_intents row is involved. Subscriptions are a separate code
  *     path that bypasses the one-off payment_intents/results lifecycle.
- *   - PAYPAL_API_BASE defaults to the sandbox host; override it for live.
+ *   - PAYPAL_ENV (sandbox | live) picks the PayPal host; unset means sandbox (#1193).
  *   - Email validation matches the pattern in payment-service.ts.
  */
 
@@ -53,14 +53,18 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
-import { getPayPalAccessToken } from '../_shared/paypal.ts';
+import {
+  getPayPalAccessToken,
+  paypalApiBase,
+  paypalEnv,
+} from '../_shared/paypal.ts';
 import {
   resolvePayPalSubscription,
   type PayPalSubscriptionProductRow,
 } from './resolve.ts';
 
-const PAYPAL_API =
-  Deno.env.get('PAYPAL_API_BASE') ?? 'https://api-m.sandbox.paypal.com';
+// PayPal base URL follows the one PAYPAL_ENV setting (sandbox | live), see _shared/paypal.ts.
+const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
 
 interface RequestBody {
   product_id?: string;
@@ -174,7 +178,10 @@ serve(async (req) => {
 
     const sub = await res.json();
 
-    return jsonResponse(req, { subscriptionId: sub.id });
+    return jsonResponse(req, {
+      subscriptionId: sub.id,
+      env: paypalEnv((n) => Deno.env.get(n)),
+    });
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       return jsonResponse(req, { error: err.message }, 401);

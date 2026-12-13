@@ -236,6 +236,8 @@ const EDGE_SECRET_KEYS = [
   'PAYPAL_CLIENT_ID',
   'PAYPAL_CLIENT_SECRET',
   'PAYPAL_WEBHOOK_ID',
+  // 'sandbox' or 'live': the one setting that picks the PayPal host (#1193).
+  'PAYPAL_ENV',
   'NEXT_PUBLIC_PAYPAL_CLIENT_ID',
   'NEXT_PUBLIC_SITE_URL',
   'RESEND_API_KEY',

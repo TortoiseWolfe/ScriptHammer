@@ -89,6 +89,17 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
+      # (#1193) Test PayPal keys must never meet a live store, or the reverse. The mode that ships
+      # in the bundle has to match the declared store mode (PAYMENT_MODE_EXPECTED, the same variable
+      # smoke.yml checks the Stripe key against). A blank NEXT_PUBLIC_PAYPAL_ENV is allowed: the
+      # PayPal tab stays hidden. The Supabase half (the PAYPAL_ENV function secret) is checked by
+      # paypal-mode.yml, which can read the secret names.
+      - name: PayPal mode agrees with the store mode
+        env:
+          PAYPAL_ENV: ${{ vars.NEXT_PUBLIC_PAYPAL_ENV }}
+          STORE_MODE: ${{ vars.PAYMENT_MODE_EXPECTED || 'test' }}
+        run: node scripts/ci/check-paypal-mode.mjs
+
       - name: Build Next.js app
         run: pnpm run build
         env:
@@ -125,6 +136,9 @@ jobs:
           NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
           NEXT_PUBLIC_PAGESPEED_API_KEY: ${{ secrets.NEXT_PUBLIC_PAGESPEED_API_KEY }}
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_PAYPAL_CLIENT_ID }}
+          # (#1193) 'sandbox' or 'live'. Unset hides the PayPal tab; the step above the build
+          # refuses a value that disagrees with PAYMENT_MODE_EXPECTED.
+          NEXT_PUBLIC_PAYPAL_ENV: ${{ vars.NEXT_PUBLIC_PAYPAL_ENV }}
           NEXT_PUBLIC_PROJECT_NAME: ${{ vars.NEXT_PUBLIC_PROJECT_NAME }}
           NEXT_PUBLIC_PROJECT_OWNER: ${{ vars.NEXT_PUBLIC_PROJECT_OWNER }}
           NEXT_PUBLIC_PROJECT_TAGLINE: ${{ vars.NEXT_PUBLIC_PROJECT_TAGLINE }}

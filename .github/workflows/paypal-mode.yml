@@ -1,0 +1,53 @@
+# PayPal mode check (#1193): does the Supabase half agree with the site build?
+#
+# One setting names which PayPal this deployment talks to: the repository variable
+# NEXT_PUBLIC_PAYPAL_ENV for the browser build and the Supabase function secret PAYPAL_ENV for
+# the Edge Functions ('sandbox' or 'live'). Two stores cannot be one variable, so this reads the
+# function secrets through the Management API and compares them. It prints secret NAMES and a
+# verdict only: the API returns a SHA-256 digest of each value and the script compares digests.
+#
+# Read-only. Runs weekly, on demand, and on a pull request that touches the PayPal files. A fork
+# or a fork PR has no token, so the step reports that and the job still passes.
+name: PayPal Mode
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paypal-mode.yml'
+      - 'scripts/ci/check-paypal-mode.mjs'
+      - 'supabase/functions/_shared/paypal.ts'
+      - 'src/lib/payments/paypal-mode.ts'
+  schedule:
+    - cron: '30 15 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paypal-mode-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  functions:
+    name: PayPal mode, Supabase vs site build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare the PAYPAL_ENV function secret with the site build
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          PAYPAL_BUILD_ENV: ${{ vars.NEXT_PUBLIC_PAYPAL_ENV }}
+        run: |
+          set +e
+          node scripts/ci/check-paypal-mode.mjs --functions
+          code=$?
+          # 2 = could not read the secrets (a fork, or no token): report, do not fail the job.
+          if [ "$code" -eq 2 ]; then exit 0; fi
+          exit "$code"

@@ -51,6 +51,7 @@ import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
 import {
   effectiveCaptureStatus,
   getPayPalAccessToken,
+  paypalApiBase,
 } from '../_shared/paypal.ts';
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
 import { chainIntentIds, gateOnChainPaid } from '../_shared/payment-chain.ts';
@@ -63,10 +64,8 @@ const supabaseUrl =
   Deno.env.get('SUPABASE_URL') ?? Deno.env.get('NEXT_PUBLIC_SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-// PayPal REST API base. Defaults to sandbox; override PAYPAL_API_BASE in the
-// function env to point at live (https://api-m.paypal.com).
-const PAYPAL_API =
-  Deno.env.get('PAYPAL_API_BASE') ?? 'https://api-m.sandbox.paypal.com';
+// PayPal base URL follows the one PAYPAL_ENV setting (sandbox | live), see _shared/paypal.ts.
+const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
 
 interface RequestBody {
   order_id?: string;
