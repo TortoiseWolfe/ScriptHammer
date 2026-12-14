@@ -1,4 +1,4 @@
-// Tantrum Art mockup v2 — placeholder paintings generated as SVG.
+// Tantrum Art mockup v2 (bold editorial) — placeholder paintings generated as SVG.
 // Coventry: swap each piece for a photo when ready; titles/prices editable below.
 const PALETTES=[
 ["#b33a1f","#e06428","#e8a317","#f3e3c2","#2e4a4f"],
