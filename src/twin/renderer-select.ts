@@ -27,6 +27,7 @@ const DIORAMA_ONLY = [
   // the renderer that cannot use a spawn coordinate.
   'walk',
   'at',
+  'spawn',
 ] as const;
 
 export function selectRenderer(params: URLSearchParams): Renderer {

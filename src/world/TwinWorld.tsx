@@ -1,4 +1,5 @@
 'use client';
+import type { OverlookResult } from '@/twin/overlook';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { TextureLoader, Texture, type Mesh } from 'three';
 import { loadSiteJson, siteAssetUrl, hasWideExtent } from '@/lib/manifest';
@@ -50,6 +51,7 @@ export default function TwinWorld({
   registerCollider,
   onHouseGround,
   onGroundReady,
+  onOverlookReady,
   onError,
   onTwinPlaced,
   onBuildingsMesh,
@@ -82,6 +84,9 @@ export default function TwinWorld({
    *  once the grid loads — ground agents (the trolley) ride ON the terrain
    *  instead of at sea level, and so does the camera that follows them. */
   onGroundReady?: (groundAt: (x: number, z: number) => number) => void;
+  /** Wide sites only, and only when the URL asks for `?spawn=overlook`: the overlook pose
+   *  derived from the terrain and building data, or null when none qualifies. */
+  onOverlookReady?: (overlook: OverlookResult | null) => void;
   onError?: (message: string) => void;
   /** Wide sites only: reports the embedded twin's wide-frame position + label
    *  once placed, so the HUD can offer an in-diorama fly-to (#332). */
@@ -168,6 +173,7 @@ export default function TwinWorld({
         onError={onError}
         onTwinPlaced={onTwinPlaced}
         onGroundReady={onGroundReady}
+        onOverlookReady={onOverlookReady}
         onBuildingsMesh={onBuildingsMesh}
         onAddressIndex={onAddressIndex}
         onTerrainMesh={onTerrainMesh}

@@ -17,6 +17,7 @@
 // as-built exhibit) has nothing for the atlas to add and gets the diorama
 // regardless of any of the above — see the `hasAtlas` prop below and
 // ./renderer-select.ts's selectRendererFor.
+import { parseCleanParam } from './overlook';
 import dynamic from 'next/dynamic';
 import { useEffect } from 'react';
 import { getAssetUrl } from '@/config/project.config';
@@ -105,9 +106,13 @@ export default function TwinCanvasHost({
     const body = document.body;
     body.classList.add('twin-fullscreen');
     if (isDiorama) body.classList.add('twin-diorama');
+    // `?clean=1` also hides the site's own chrome (nav, footer strip) for screenshots.
+    const clean = parseCleanParam(window.location.search);
+    if (clean) body.classList.add('twin-clean');
     return () => {
       body.classList.remove('twin-fullscreen');
       body.classList.remove('twin-diorama');
+      body.classList.remove('twin-clean');
     };
   }, [isDiorama]);
 
