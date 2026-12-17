@@ -127,6 +127,14 @@ describe('validateManifest (the bake↔runtime contract)', () => {
     delete m.site.tour![0].blurb;
     expect(() => validateManifest(m, 'chatt')).toThrow(/tour\[0\]/);
   });
+  it('accepts a whole lidar flight year and refuses a malformed one (#1580)', () => {
+    const ok = clone();
+    ok.lidarFlownYear = 2015;
+    expect(validateManifest(ok, 'chatt').lidarFlownYear).toBe(2015);
+    const bad = clone();
+    bad.lidarFlownYear = 2015.5;
+    expect(() => validateManifest(bad, 'chatt')).toThrow(/lidarFlownYear/);
+  });
   it('throws on an odd-length trolley', () => {
     const m = clone();
     m.site.trolley = [1, 2, 3];

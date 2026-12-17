@@ -30,6 +30,19 @@ export const RULE_LABELS: Record<string, string> = {
   fallback: 'estimated from type + footprint',
 };
 
+/**
+ * A rule's label as a building's card shows it, with the flight year on the
+ * measured ones (#1580). "Measured" with no date reads as current; the chatt
+ * heights are from one flight in 2015, so a building put up since can carry
+ * the height of whatever stood there before.
+ */
+export function ruleLabel(rule: string, lidarFlownYear?: number): string {
+  if (rule === 'lidar' && lidarFlownYear != null) {
+    return `measured (USGS 3DEP lidar, flown ${lidarFlownYear})`;
+  }
+  return RULE_LABELS[rule] ?? rule;
+}
+
 export interface AtlasBuilding {
   id: number;
   /** Flat [lon, lat, lon, lat, ...] — Cesium.Cartesian3.fromDegreesArray shape. */

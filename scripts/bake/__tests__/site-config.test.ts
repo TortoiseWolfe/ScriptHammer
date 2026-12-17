@@ -164,6 +164,24 @@ describe('provenanceFor', () => {
       '© OpenStreetMap · USGS 3DEP 1m · TDOT Aerial Surveys · Microsoft Buildings'
     );
   });
+  it('dates the lidar credit when the site records its flight year (#1580)', () => {
+    expect(provenanceFor('3dep1m', 'tnmap', true, true, 2015)).toBe(
+      '© OpenStreetMap · USGS 3DEP 1m · TDOT Aerial Surveys · Microsoft Buildings · USGS 3DEP Lidar, flown 2015'
+    );
+    expect(provenanceFor('3dep1m', 'tnmap', false, true)).toBe(
+      '© OpenStreetMap · USGS 3DEP 1m · TDOT Aerial Surveys · USGS 3DEP Lidar'
+    );
+  });
+  it('accepts a whole lidar flight year and refuses anything else', () => {
+    const lidar = { ept: 'https://usgs-lidar-public.example/ept' };
+    const withYear = (flownYear: number) => ({
+      ...MINIMAL,
+      lidar: { ...lidar, flownYear },
+    });
+    expect(SiteConfigSchema.parse(withYear(2015)).lidar?.flownYear).toBe(2015);
+    expect(() => SiteConfigSchema.parse(withYear(2015.5))).toThrow();
+    expect(() => SiteConfigSchema.parse(withYear(15))).toThrow();
+  });
 });
 
 describe('siteManifestBlock', () => {
@@ -180,7 +198,7 @@ describe('siteManifestBlock', () => {
     expect(block.subtitle).toBe('a living tilt-shift diorama');
     expect(block.palette).toBe('toy');
     expect(block.day).toBeCloseTo(0.4, 10);
-    expect(block.tour).toHaveLength(7);
+    expect(block.tour).toHaveLength(8);
     expect(block.trolley).toHaveLength(16);
     expect(block.framing).toEqual({ homeFocus: [-150.73, 0, -2177.43] });
   });

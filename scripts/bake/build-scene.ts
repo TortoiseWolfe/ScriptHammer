@@ -428,9 +428,15 @@ export async function buildScene(
       site.terrain?.dataset ?? 'ned10m',
       drapeSource,
       site.msHeights,
-      site.lidar != null
+      site.lidar != null,
+      site.lidar?.flownYear
     ),
     fetchedAt: new Date().toISOString(),
+    // How old every "measured" height is. The runtime prints it on each
+    // building's card and in the atlas credit line (#1580).
+    ...(site.lidar?.flownYear != null
+      ? { lidarFlownYear: site.lidar.flownYear }
+      : {}),
     ruleHistogram,
     // The two georeferencing constants a globe consumer cannot recover from the
     // artifacts alone.

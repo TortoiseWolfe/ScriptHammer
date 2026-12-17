@@ -62,6 +62,8 @@ describe('golden: sites/chatt.json', () => {
     expect(site.lidar).toEqual({
       ept: 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_TN_27County_blk4_2015_LAS_2018',
       maxDepth: 10,
+      // The flight year the page prints beside every measured height (#1580).
+      flownYear: 2015,
     });
   });
 
@@ -134,6 +136,8 @@ describe('golden: sites/chatt.json', () => {
       'Walnut Street Bridge',
       'Coolidge Park',
       'Republic Centre',
+      // The co-op's 16 Jan venue (#1580): The Enterprise Center, 5th floor.
+      'Edney Innovation Center',
       'Downtown Core',
       'Chattanooga Choo Choo',
     ]);

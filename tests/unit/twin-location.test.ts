@@ -11,6 +11,7 @@ import {
   osmUrl,
   parseAtParam,
   parseFaceParam,
+  parseLatLonParam,
   yawForBearing,
   pointInRing,
 } from '@/lib/twin-location';
@@ -104,6 +105,23 @@ describe('twin location (#706)', () => {
       ]) {
         expect(parseAtParam(bad), `"${bad}" should not parse`).toBeNull();
       }
+    });
+  });
+
+  describe('parseLatLonParam (#1580)', () => {
+    it("reads the atlas's ?place= with exactly ?at's rules", () => {
+      expect(parseLatLonParam('?place=35.0436,-85.3089', 'place')).toEqual({
+        lat: 35.0436,
+        lon: -85.3089,
+      });
+      for (const bad of ['?place=35.0', '?place=999,-85.3', '?place=NaN,1']) {
+        expect(parseLatLonParam(bad, 'place')).toBeNull();
+      }
+    });
+
+    it('reads only the key it is asked for', () => {
+      expect(parseLatLonParam('?at=35.0436,-85.3089', 'place')).toBeNull();
+      expect(parseLatLonParam('?place=35.0436,-85.3089', 'at')).toBeNull();
     });
   });
 

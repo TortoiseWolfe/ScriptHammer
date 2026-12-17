@@ -112,6 +112,13 @@
       "blurb": "At 300 ft / 21 floors, Chattanooga's tallest building \u2014 the downtown skyline's anchor."
     },
     {
+      "pos": [88, 195, -1176],
+      "look": [-85, 35, -1076],
+      "dwell": 6,
+      "name": "Edney Innovation Center",
+      "blurb": "The Enterprise Center is on the 5th floor of this 11-storey building at 1100 Market St. The entrance is on East 11th Street."
+    },
+    {
       "pos": [120, 300, 120],
       "look": [40, 20, -600],
       "dwell": 4.5,
@@ -149,7 +156,8 @@
   },
   "lidar": {
     "ept": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_TN_27County_blk4_2015_LAS_2018",
-    "maxDepth": 10
+    "maxDepth": 10,
+    "flownYear": 2015
   },
   "embeddedTwin": {
     "slug": "east-main-street-chattanooga",

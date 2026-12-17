@@ -206,7 +206,19 @@ export function osmUrl(lat: number, lon: number): string {
 export function parseAtParam(
   search: string
 ): { lat: number; lon: number } | null {
-  const raw = new URLSearchParams(search).get('at');
+  return parseLatLonParam(search, 'at');
+}
+
+/**
+ * The same strict `lat,lon` reading as `?at`, for any parameter name. The atlas's
+ * `?place=` (#1580) uses it, so a place link and a street-level link accept and refuse
+ * exactly the same text.
+ */
+export function parseLatLonParam(
+  search: string,
+  key: string
+): { lat: number; lon: number } | null {
+  const raw = new URLSearchParams(search).get(key);
   if (!raw) return null;
   const parts = raw.split(',');
   if (parts.length !== 2) return null;

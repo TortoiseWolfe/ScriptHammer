@@ -109,6 +109,12 @@ export const SiteConfigSchema = z.object({
     .object({
       ept: z.string().url(),
       maxDepth: z.number().int().min(4).max(16).default(11),
+      /** The year the flight was FLOWN, not the year USGS processed it (the
+       *  chatt block is `..._2015_LAS_2018`: flown 2015, published 2018).
+       *  Pinned rather than parsed out of the URL because that naming is a
+       *  convention, not a contract. The page quotes it beside every
+       *  "measured" height so a reader knows how old the measurement is. */
+      flownYear: z.number().int().min(1990).max(2100).optional(),
     })
     .optional(),
   heroes: z
@@ -339,14 +345,21 @@ export function provenanceFor(
   terrainDataset: string,
   drapeSource: 'naip' | 'esri' | 'tnmap' | 'hamco',
   msHeights = false,
-  lidar = false
+  lidar = false,
+  lidarFlownYear?: number
 ): string {
   return [
     '© OpenStreetMap',
     PROVENANCE_TERRAIN[terrainDataset] ?? terrainDataset,
     PROVENANCE_DRAPE[drapeSource],
     ...(msHeights ? ['Microsoft Buildings'] : []),
-    ...(lidar ? ['USGS 3DEP Lidar'] : []),
+    ...(lidar
+      ? [
+          lidarFlownYear != null
+            ? `USGS 3DEP Lidar, flown ${lidarFlownYear}`
+            : 'USGS 3DEP Lidar',
+        ]
+      : []),
   ].join(' · ');
 }
 

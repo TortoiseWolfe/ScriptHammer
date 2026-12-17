@@ -127,7 +127,7 @@ export function landmarkStops(
   );
 }
 
-function centroid(b: AtlasBuilding): { lon: number; lat: number } {
+export function centroid(b: AtlasBuilding): { lon: number; lat: number } {
   let lon = 0;
   let lat = 0;
   const n = b.lonLat.length / 2;
@@ -296,11 +296,15 @@ export function describeTargets(
  * Reduced motion is the hard no: auto-flying a camera is exactly the vestibular
  * trigger WCAG 2.3.3 exists for. A user who CLICKS play still gets the normal
  * flight — they asked for it, and the flight is the button's whole function.
+ *
+ * A `?way=` or `?place=` link (#1580) is a no too: the link asked for one place,
+ * and a tour that flies off it a second later is the link not working.
  */
 export function shouldAutoStart(o: {
   hasStops: boolean;
   notour: boolean;
   reducedMotion: boolean;
+  linked?: boolean;
 }): boolean {
-  return o.hasStops && !o.notour && !o.reducedMotion;
+  return o.hasStops && !o.notour && !o.reducedMotion && !o.linked;
 }

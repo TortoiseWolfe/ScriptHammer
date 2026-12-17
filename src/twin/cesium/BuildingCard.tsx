@@ -1,4 +1,4 @@
-import { RULE_LABELS, RULE_COLORS } from './buildings';
+import { ruleLabel, RULE_COLORS } from './buildings';
 import { addressOf } from '@/lib/osm-tags';
 
 // The ONE card that describes a building in the atlas (#303).
@@ -43,6 +43,9 @@ export interface BuildingCardModel {
     rule: string;
     /** OpenStreetMap way id — links to /way/<id>. */
     osmWayId: number;
+    /** The site's lidar flight year (manifest.lidarFlownYear), printed beside
+     *  a measured height so the card says how old it is (#1580). */
+    lidarFlownYear?: number;
   };
 
   /** Present IFF this is a tour stop: prev/next, index/total, blurb, and the
@@ -144,7 +147,7 @@ export function BuildingCard({ model }: { model: BuildingCardModel }) {
               }}
             />
             <span className="text-base-content">
-              {RULE_LABELS[facts.rule] ?? facts.rule}
+              {ruleLabel(facts.rule, facts.lidarFlownYear)}
             </span>
           </span>
           {tour && (

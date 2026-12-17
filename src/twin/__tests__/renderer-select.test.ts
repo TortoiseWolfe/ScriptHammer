@@ -49,6 +49,14 @@ describe('selectRenderer', () => {
     expect(selectRenderer(q('?at=35.045123,-85.309876'))).toBe('diorama');
   });
 
+  // The atlas focus links (#1580) are atlas switches. `face` is shared with the
+  // street-level view and must not drag a ?way link into the diorama.
+  it('?way and ?place (with or without ?face) open the atlas', () => {
+    expect(selectRenderer(q('?way=557103137'))).toBe('atlas');
+    expect(selectRenderer(q('?way=557103137&face=200'))).toBe('atlas');
+    expect(selectRenderer(q('?place=35.0436,-85.3089&face=24'))).toBe('atlas');
+  });
+
   it('an explicit ?diorama beats a stray ?atlas', () => {
     expect(selectRenderer(q('?atlas&diorama'))).toBe('diorama');
   });
