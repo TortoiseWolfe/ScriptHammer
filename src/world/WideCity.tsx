@@ -36,6 +36,7 @@ import { buildingLabelOf } from '@/lib/osm-tags';
 import {
   computeOverlook,
   overlookBuildingsFromWide,
+  parseRangeParam,
   parseSpawnParam,
   type OverlookResult,
 } from '@/twin/overlook';
@@ -228,7 +229,11 @@ export default function WideCity({
           ? computeOverlook(
               grid,
               { widthM, depthM },
-              overlookBuildingsFromWide(wide, proj.lonLatToEnu)
+              overlookBuildingsFromWide(wide, proj.lonLatToEnu),
+              (() => {
+                const range = parseRangeParam(window.location.search);
+                return range === null ? {} : { maxRangeM: range };
+              })()
             )
           : undefined;
 

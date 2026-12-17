@@ -10,6 +10,7 @@ import {
   downtownCentre,
   overlookBuildingsFromWide,
   parseCleanParam,
+  parseRangeParam,
   parseSpawnParam,
   spawnSource,
   yawToward,
@@ -180,6 +181,10 @@ describe('spawn parameters', () => {
   });
 
   it('?clean is off unless asked for', () => {
+    expect(parseRangeParam('')).toBeNull();
+    expect(parseRangeParam('?range=abc')).toBeNull();
+    expect(parseRangeParam('?range=-5')).toBeNull();
+    expect(parseRangeParam('?range=3000')).toBe(3000);
     expect(parseCleanParam('')).toBe(false);
     expect(parseCleanParam('?walk')).toBe(false);
     expect(parseCleanParam('?clean=0')).toBe(false);
@@ -284,4 +289,20 @@ describe('computeOverlook — on the real Chattanooga data', () => {
       6
     );
   });
+
+  it.each([3000, 4000])(
+    'with a %i m range cap it picks the highest ground that sees downtown within it',
+    (cap) => {
+      const near = computeOverlook(grid, { widthM, depthM }, buildings, {
+        maxRangeM: cap,
+      })!;
+      expect(near).not.toBeNull();
+      expect(near.distanceM).toBeLessThanOrEqual(cap);
+      expect(near.elevationM).toBeLessThanOrEqual(result.elevationM);
+      const [lon, lat] = proj.enuToLonLat(near.x, near.z);
+      console.log(
+        `OVERLOOK range<=${cap} lat=${lat.toFixed(6)} lon=${lon.toFixed(6)} elevation=${near.elevationM.toFixed(1)} m distance=${Math.round(near.distanceM)} m bearing=${near.bearingDeg.toFixed(1)} deg sees ${near.visible}/${near.targets}`
+      );
+    }
+  );
 });

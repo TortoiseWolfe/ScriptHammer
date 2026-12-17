@@ -1930,7 +1930,10 @@ body.twin-clean [data-global-nav],
 body.twin-clean [data-twin-footer],
 body.twin-clean [data-site-footer],
 body.twin-clean [aria-label='Cookie consent banner'],
-body.twin-clean [aria-label='Install Progressive Web App'] {
+body.twin-clean [aria-label='Install Progressive Web App'],
+body.twin-clean [aria-label='Promotional countdown'],
+body.twin-clean [aria-label^='Accessibility violations'],
+body.twin-clean nextjs-portal {
   display: none !important;
 }
 

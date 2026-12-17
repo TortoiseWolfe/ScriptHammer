@@ -95,7 +95,7 @@ export interface OverlookResult {
 }
 
 /** The slight extra downward tilt added to the pitch that points at downtown, radians. */
-export const OVERLOOK_EXTRA_TILT = 0.04;
+export const OVERLOOK_EXTRA_TILT = 0.08;
 
 /** Height-weighted centroid of the tallest `count` buildings. Null when there are none. */
 export function downtownCentre(
@@ -315,6 +315,16 @@ export function parseSpawnParam(search: string): 'overlook' | null {
   return new URLSearchParams(search).get('spawn') === 'overlook'
     ? 'overlook'
     : null;
+}
+
+/** `?range=<metres>` with `?spawn=overlook` — the furthest the standpoint may be from the
+ *  downtown centre. For a closer, more readable skyline than the single highest point gives.
+ *  Absent, malformed or non-positive: null, and the default range applies. */
+export function parseRangeParam(search: string): number | null {
+  const v = new URLSearchParams(search).get('range');
+  if (v === null || v.trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** `?clean=1` — hide every HUD and site chrome so the page is only the scene. For
