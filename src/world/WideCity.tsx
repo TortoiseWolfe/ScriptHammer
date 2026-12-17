@@ -34,6 +34,12 @@ import { elevationAt, minElevation } from './terrainSample';
 import { buildAddressIndex, type IndexedAddress } from '@/lib/twin-location';
 import { buildingLabelOf } from '@/lib/osm-tags';
 import {
+  computeOverlook,
+  overlookBuildingsFromWide,
+  parseSpawnParam,
+  type OverlookResult,
+} from '@/twin/overlook';
+import {
   projectWideBuildings,
   type WideLiveBuilding,
 } from '@/lib/wide-buildings';
@@ -51,6 +57,8 @@ interface WideData {
   proj: ReturnType<typeof createProjection>;
   wideManifest: Manifest;
   twin: { slug: string; house: HouseInfo } | null;
+  /** Set only when `?spawn=overlook` is in the URL; undefined otherwise (nothing computed). */
+  overlook?: OverlookResult | null;
 }
 
 /**
@@ -73,6 +81,7 @@ export default function WideCity({
   onError,
   onTwinPlaced,
   onGroundReady,
+  onOverlookReady,
   registerCollider,
   selectedModel,
   onSelectModel,
@@ -100,6 +109,9 @@ export default function WideCity({
    *  the hills. The narrow TwinWorld path wires this too; the wide path did not
    *  until #226. */
   onGroundReady?: (groundAt: (x: number, z: number) => number) => void;
+  /** Only when the URL asks for `?spawn=overlook`: the pose computed from this city's terrain
+   *  and buildings, or null if no point qualifies. Never called otherwise. */
+  onOverlookReady?: (overlook: OverlookResult | null) => void;
   registerCollider?: ModelColliderRegistry;
   /** Crosshair inspection in Walk mode (#706). Selection was narrow-path only, so the
    *  walk path could never open a building's info card at all. */
@@ -209,8 +221,20 @@ export default function WideCity({
         console.warn('[WideCity] streets skipped:', e);
       }
 
+      // The overlook spawn is opt-in, so the default path pays nothing for it.
+      const overlook =
+        typeof window !== 'undefined' &&
+        parseSpawnParam(window.location.search) === 'overlook'
+          ? computeOverlook(
+              grid,
+              { widthM, depthM },
+              overlookBuildingsFromWide(wide, proj.lonLatToEnu)
+            )
+          : undefined;
+
       if (!alive) return;
       setData({
+        overlook,
         tiling,
         proj,
         grid,
@@ -247,6 +271,13 @@ export default function WideCity({
     const min = minElevation(grid);
     onGroundReady((x, z) => elevationAt(grid, wideManifest, x, z) - min);
   }, [data, onGroundReady]);
+
+  // Hand over the overlook (or its absence) AFTER the ground sampler above, so the spawn
+  // gate in tryBuildWalk sees both. Nothing is reported unless the URL asked for it.
+  useEffect(() => {
+    if (!data || data.overlook === undefined || !onOverlookReady) return;
+    onOverlookReady(data.overlook);
+  }, [data, onOverlookReady]);
 
   // Real landmark GLBs are anchored (models.json) in the NARROW box frame.
   // Reproject each anchor into the wide/atlasBox frame the same offset-exact way
