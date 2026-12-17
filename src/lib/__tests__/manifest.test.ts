@@ -186,6 +186,93 @@ describe('validateManifest (the bake↔runtime contract)', () => {
   });
 });
 
+describe('validateManifest: site.venueModel (a measured model on the atlas)', () => {
+  // Synthetic fixture on purpose, like the house tests below: a made-up way id
+  // and file name, so this suite never stands in for the shipped chatt values
+  // (those are pinned in src/twin/cesium/__tests__/venue.test.ts).
+  const VENUE = {
+    name: 'Test Hall',
+    file: 'venue/test-hall.glb',
+    lat: 35.0436,
+    lon: -85.3095,
+    headingDeg: 1,
+    groundOffsetM: 0.1,
+    anchorLat: 35.0443,
+    anchorLon: -85.3087,
+    hideBuildingIds: [123456],
+    source: 'synthetic test fixture',
+  };
+  const withVenue = (patch: Record<string, unknown> = {}): Manifest => {
+    const m = JSON.parse(JSON.stringify(VALID)) as Manifest;
+    m.site.venueModel = {
+      ...VENUE,
+      ...patch,
+    } as Manifest['site']['venueModel'];
+    return m;
+  };
+
+  it('accepts a valid venueModel and hands it back untouched', () => {
+    const m = withVenue();
+    expect(validateManifest(m, 'chatt').site.venueModel).toEqual(VENUE);
+  });
+  it('accepts no venueModel at all (the atlas then behaves as before)', () => {
+    expect(validateManifest(VALID, 'chatt').site.venueModel).toBeUndefined();
+  });
+  it('accepts an empty hide list (a model that replaces nothing)', () => {
+    expect(() =>
+      validateManifest(withVenue({ hideBuildingIds: [] }), 'chatt')
+    ).not.toThrow();
+  });
+
+  it('rejects a venueModel that is not an object', () => {
+    const m = JSON.parse(JSON.stringify(VALID)) as Manifest;
+    (m.site as unknown as Record<string, unknown>).venueModel = 'venue';
+    expect(() => validateManifest(m, 'chatt')).toThrow(
+      /venueModel must be an object/
+    );
+  });
+
+  const BAD: [string, Record<string, unknown>, RegExp][] = [
+    ['a missing name', { name: '' }, /venueModel\.name/],
+    ['a non-glb file', { file: 'venue/test-hall.obj' }, /venueModel\.file/],
+    [
+      'a file that climbs out with ..',
+      { file: '../secret.glb' },
+      /venueModel\.file/,
+    ],
+    ['an absolute file path', { file: '/etc/test.glb' }, /venueModel\.file/],
+    ['a latitude past 90', { lat: 135 }, /venueModel\.lat/],
+    ['a longitude as a string', { lon: '-85.3' }, /venueModel\.lon/],
+    ['a NaN heading', { headingDeg: NaN }, /venueModel\.headingDeg/],
+    ['a heading past 360', { headingDeg: 400 }, /venueModel\.headingDeg/],
+    [
+      'a ground offset of 80 m',
+      { groundOffsetM: 80 },
+      /venueModel\.groundOffsetM/,
+    ],
+    [
+      'an anchor a degree away from the model',
+      { anchorLat: 36.1 },
+      /within 0\.01 degrees/,
+    ],
+    [
+      'a hide list that is not an array',
+      { hideBuildingIds: 123456 },
+      /hideBuildingIds/,
+    ],
+    ['a fractional way id', { hideBuildingIds: [12.5] }, /hideBuildingIds/],
+    [
+      'a repeated way id',
+      { hideBuildingIds: [123456, 123456] },
+      /hideBuildingIds/,
+    ],
+    ['a missing source', { source: '' }, /venueModel\.source/],
+  ];
+  it.each(BAD)('rejects %s', (_label, patch, message) => {
+    expect(() => validateManifest(withVenue(patch), 'chatt')).toThrow(message);
+  });
+});
+
 describe('as-built house assets (#234)', () => {
   // Fully synthetic fixture — NEVER copy a real capture's values here: a real
   // OSM way id or ENU anchor is an address-by-pointer leak of a client parcel

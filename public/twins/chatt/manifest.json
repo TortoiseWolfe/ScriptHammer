@@ -85,6 +85,13 @@
         "dwell": 6,
         "name": "Chattanooga Choo Choo",
         "blurb": "Historic Terminal Station (1909), immortalized by the 1941 Glenn Miller hit. Now a hotel + gardens on the Southside."
+      },
+      {
+        "pos": [-121, 119, -1013],
+        "look": [-61, 28, -1153],
+        "dwell": 5,
+        "name": "Lupton Building",
+        "blurb": "1010 Georgia Ave. Built about 1910 per the county assessor card; The Enterprise Center is in Suite 300. This model is measured from USGS LiDAR, not drawn by hand."
       }
     ],
     "trolley": [
@@ -97,6 +104,18 @@
       "lat": 35.0212761,
       "lon": -85.2672533,
       "label": "1887 Victorian \u2014 As-Built"
+    },
+    "venueModel": {
+      "name": "Lupton Building",
+      "file": "venue/lupton-venue.glb",
+      "lat": 35.04359627,
+      "lon": -85.30953,
+      "headingDeg": 0.9714,
+      "groundOffsetM": 0.12,
+      "anchorLat": 35.04426,
+      "anchorLon": -85.308694,
+      "hideBuildingIds": [150237332],
+      "source": "Roof surface cell by cell from USGS 3DEP LiDAR, walls dropped from the LiDAR drip line. USGS data is public domain; no Google or 3D Warehouse content."
     },
     "water": true,
     "hasHouse": false
