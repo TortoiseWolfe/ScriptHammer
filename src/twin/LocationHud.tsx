@@ -14,6 +14,8 @@
 // most E2E specs run at 390 px, so a desktop-only panel would be invisible to every gate
 // in the project (#378-adjacent lesson).
 
+import type { CameraPose } from '@/lib/twin-location';
+
 interface Props {
   lat: number;
   lon: number;
@@ -28,6 +30,10 @@ interface Props {
   onCopy: () => void;
   /** Shows the confirmation for a beat after a successful copy. */
   copied: boolean;
+  /** The free-fly photo camera is on. */
+  fly?: boolean;
+  /** The camera's pose; the lens and height are what a photographer reads off. */
+  pose?: CameraPose;
 }
 
 const LABEL = 'rgba(226, 232, 240, 0.62)';
@@ -43,6 +49,8 @@ export default function LocationHud({
   osmHref,
   onCopy,
   copied,
+  fly = false,
+  pose,
 }: Props) {
   return (
     <div
@@ -83,6 +91,12 @@ export default function LocationHud({
       <div style={{ color: LABEL, marginTop: 2 }}>
         ENU {x.toFixed(1)}, {z.toFixed(1)}
       </div>
+      {fly && pose ? (
+        <div data-testid="twin-fly-readout" style={{ marginTop: 2 }}>
+          FLY · {pose.h.toFixed(0)} m up · lens {pose.fov.toFixed(0)}° · heading{' '}
+          {pose.heading.toFixed(0)}°
+        </div>
+      ) : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button
           type="button"
