@@ -140,6 +140,7 @@ serve(async (req) => {
           break;
         case 'PAYMENT.CAPTURE.REVERSED':
         case 'PAYMENT.CAPTURE.DECLINED':
+        case 'PAYMENT.CAPTURE.DENIED':
           processResult = await handleCaptureDenied(supabase, event);
           break;
         default:
