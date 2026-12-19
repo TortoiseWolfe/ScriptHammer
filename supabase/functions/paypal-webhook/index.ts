@@ -124,11 +124,7 @@ serve(async (req) => {
       switch (event.event_type) {
         case 'PAYMENT.CAPTURE.COMPLETED':
         case 'PAYMENT.SALE.COMPLETED':
-          processResult = await handlePaymentCompleted(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handlePaymentCompleted(supabase, event);
           break;
         case 'PAYMENT.CAPTURE.DENIED':
           processResult = await handlePaymentDenied(
@@ -140,25 +136,18 @@ serve(async (req) => {
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':
         case 'BILLING.SUBSCRIPTION.UPDATED':
-          processResult = await handleSubscriptionEvent(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handleSubscriptionEvent(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.CANCELLED':
-          processResult = await handleSubscriptionCancelled(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handleSubscriptionCancelled(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED':
-          processResult = await handleSubscriptionPaymentFailed(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handleSubscriptionPaymentFailed(supabase, event);
+          break;
+        case 'PAYMENT.CAPTURE.REVERSED':
+        case 'PAYMENT.CAPTURE.DECLINED':
+        case 'PAYMENT.CAPTURE.DENIED':
+          processResult = await handleCaptureDenied(supabase, event);
           break;
         default:
           processResult = { handled: false };
@@ -260,8 +249,7 @@ async function verifyPayPalSignature(params: any): Promise<boolean> {
 
 async function handlePaymentCompleted(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   // A PayPal Invoicing capture carries `INV2-...` here, and other integrations on the merchant
@@ -518,8 +506,7 @@ async function handlePaymentDenied(
 
 async function handleSubscriptionEvent(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
 
@@ -626,8 +613,7 @@ async function handleSubscriptionEvent(
 
 async function handleSubscriptionCancelled(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
 
@@ -685,8 +671,7 @@ async function handleSubscriptionCancelled(
  */
 async function handleSubscriptionPaymentFailed(
   supabase: any,
-  event: any,
-  _webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   const providerSubId = resource.id;
@@ -736,4 +721,105 @@ async function handleSubscriptionPaymentFailed(
 
   if (error) throw error;
   return { handled: true, related_subscription_id: sub.id };
+}
+
+/**
+ * Handle a reversed or declined capture (PAYMENT.CAPTURE.REVERSED / DECLINED).
+ * Settles the pending payment_results row to 'failed' and releases the chain.
+ * Mirrors the DENIED handler pattern: same reconciliation logic as COMPLETED,
+ * but with status 'failed' instead of 'succeeded'.
+ */
+async function handleCaptureDenied(
+  supabase: any,
+  event: any
+): Promise<WebhookHandlerResult> {
+  const resource = event.resource;
+  // A PayPal Invoicing capture carries `INV2-...` here, and other integrations on the merchant
+  // account set custom_id. Not ours, and permanent: check before a lookup that would throw.
+  const intentId = resource.custom_id || resource.invoice_id;
+  if (!isOurIntentRef(intentId)) {
+    return { handled: false, reason: 'not_our_intent' };
+  }
+
+  const { data: intent, error: intentError } = await supabase
+    .from('payment_intents')
+    .select('*')
+    .eq('id', intentId)
+    .maybeSingle();
+  if (intentError) throw intentError;
+
+  if (!intent) return { handled: false };
+
+  // Every id this payment may be recorded under: its order (by create-paypal-order) and its capture.
+  const orderId: string | undefined =
+    resource.supplementary_data?.related_ids?.order_id;
+  const ownIds = [orderId, resource.id].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+
+  const lookup = supabase
+    .from('payment_results')
+    .select('id')
+    .eq('intent_id', intent.id)
+    .eq('provider', 'paypal');
+  const { data: existing, error: existingError } = await (
+    orderId
+      ? lookup.eq('transaction_id', orderId)
+      : lookup.order('created_at', { ascending: true })
+  )
+    .limit(1)
+    .maybeSingle();
+  if (existingError) throw existingError;
+
+  if (existing) {
+    // Authoritative webhook denial: mark failed. Keep verification_method as 'webhook'
+    // to record that the out-of-band notification confirmed the failure.
+    const { data: updated, error: updateError } = await supabase
+      .from('payment_results')
+      .update({
+        status: 'failed',
+        webhook_verified: true,
+        verification_method: 'webhook',
+        error_code: resource.status_details?.reason || 'capture_reversed',
+        error_message: resource.status_details?.description || 'Capture was reversed or declined',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existing.id)
+      .select()
+      .single();
+
+    if (updateError) throw updateError;
+
+    // Payment failed, so the chain is released (no succeeded row exists).
+    // advanceOrderAndNotify is NOT called — only on success.
+    return { handled: true, related_payment_id: updated.id };
+  }
+
+  // Defensive fallback: no row matched — insert a failed row so the payment is recorded.
+  const { data: inserted, error: insertError } = await supabase
+    .from('payment_results')
+    .insert({
+      intent_id: intent.id,
+      provider: 'paypal',
+      transaction_id: resource.id,
+      status: 'failed',
+      webhook_verified: true,
+      verification_method: 'webhook',
+      error_code: resource.status_details?.reason || 'capture_reversed',
+      error_message: resource.status_details?.description || 'Capture was reversed or declined',
+    })
+    .select()
+    .single();
+
+  if (insertError?.code === PG_UNIQUE_VIOLATION) {
+    // Another row for this intent is already succeeded — this is a second charge scenario.
+    // assertSameCharge will throw if it's a different charge, and the catch gives up.
+    await assertSameCharge(supabase, intent.id, ownIds);
+    return { handled: false, reason: 'payment_already_recorded' };
+  }
+  if (insertError) throw insertError;
+
+  return { handled: true, related_payment_id: inserted.id };
+}
+
 }
