@@ -64,10 +64,10 @@ const MSG_ISO_GLOBS = [
 ];
 
 /**
- * Specs that only make sense in desktop Chromium. The fly-camera pose round trip reads the
- * system clipboard (a Chromium-only permission grant) and flies with the keyboard, so on
- * Firefox, WebKit and the touch viewports it could only ever report a skip. Ignoring it there
- * keeps "0 skipped" honest instead of hiding the skip inside the spec.
+ * Specs that only make sense in desktop Chromium. The fly-camera pose round trip flies with
+ * the keyboard and reads its pose from the page, so on the touch viewports (no keyboard) it
+ * could only ever report a skip, and the pose maths is unit-tested on every engine. Ignoring
+ * it there keeps "0 skipped" honest instead of hiding the skip inside the spec.
  */
 const DESKTOP_CHROMIUM_ONLY = ['**/twin-fly-pose.spec.ts'];
 

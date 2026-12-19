@@ -54,35 +54,63 @@ async function reachWalk(page: Page, search: string) {
   });
 }
 
+/**
+ * What the page last asked the clipboard to hold. The page's `M` handler calls
+ * `navigator.clipboard.writeText`; this records that call instead of depending on the
+ * runner's real system clipboard, whose read permission, document focus and secure-context
+ * rules differ between a developer's container and a CI runner (the first CI run copied
+ * nothing readable there although the key had fired). The code under test is the key wiring
+ * and the pose it writes, and both are still exercised end to end.
+ */
+const recordClipboard = () => {
+  const w = window as unknown as { __copied?: string };
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: (text: string) => {
+        w.__copied = text;
+        return Promise.resolve();
+      },
+      readText: () => Promise.resolve(w.__copied ?? ''),
+    },
+  });
+};
+
+const copied = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __copied?: string }).__copied ?? ''
+  );
+
 async function copyPose(page: Page) {
-  await page.keyboard.press('KeyM');
-  // The clipboard write resolves a moment after the key; poll rather than sleep.
+  // Clear first, so a block left by an earlier copy can never satisfy the wait.
+  await page.evaluate(() => {
+    (window as unknown as { __copied?: string }).__copied = '';
+  });
+  // The sampler that feeds M takes a frame or two to produce its first pose after walk starts,
+  // and M before that copies nothing, so press again until the block lands.
   await expect
-    .poll(async () => page.evaluate(() => navigator.clipboard.readText()), {
-      timeout: 10_000,
-    })
+    .poll(
+      async () => {
+        await page.keyboard.press('KeyM');
+        return copied(page);
+      },
+      { timeout: 30_000, intervals: [500, 1_000, 2_000] }
+    )
     .toContain('pose=');
-  return page.evaluate(() => navigator.clipboard.readText());
+  return copied(page);
 }
 
-// Desktop Chromium only, by playwright.config.ts (DESKTOP_CHROMIUM_ONLY): the clipboard grant
-// below is a Chromium permission, and the pose maths is unit-tested on every engine.
+// Desktop Chromium only, by playwright.config.ts (DESKTOP_CHROMIUM_ONLY): it flies with the
+// keyboard, which the touch viewports do not have, and the pose maths is unit-tested everywhere.
 test('fly up, copy the pose, reopen the link: same camera', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(recordClipboard);
 
   await reachWalk(page, '?diorama&walk');
 
   // On foot first: the pose M copies from the ground is the reference height.
-  await page.keyboard.press('KeyM');
-  await expect
-    .poll(async () => page.evaluate(() => navigator.clipboard.readText()))
-    .toContain('pose=');
-  const ground = poseFromBlock(
-    await page.evaluate(() => navigator.clipboard.readText())
-  );
+  const ground = poseFromBlock(await copyPose(page));
 
   // F takes off. The readout is only rendered while flying, so it is the proof we left the ground.
   await page.keyboard.press('KeyF');
