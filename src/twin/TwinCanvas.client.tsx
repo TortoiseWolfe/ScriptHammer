@@ -91,6 +91,12 @@ import {
   yawForBearing,
 } from '@/lib/twin-location';
 import {
+  parseCleanParam,
+  parseSpawnParam,
+  spawnSource,
+  type OverlookResult,
+} from './overlook';
+import {
   createCommitScheduler,
   type CommitScheduler,
 } from '@/lib/collider-commit';
@@ -335,6 +341,18 @@ function SceneInner({
     return r;
   }, [camera, gl, framing, tour]);
 
+  // `?spawn=overlook` (opt-in; screenshots). `wantsOverlook` is read once from the URL;
+  // `overlookRef` holds WideCity's answer: undefined until it arrives, then the pose or
+  // null when no point qualified. Without the parameter neither is ever used.
+  const wantsOverlook = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      parseSpawnParam(window.location.search) === 'overlook' &&
+      !!manifest.atlasBox,
+    [manifest.atlasBox]
+  );
+  const overlookRef = useRef<{ value: OverlookResult | null } | null>(null);
+
   useEffect(() => {
     rig.bind();
     rig.onCaption = (cap) => {
@@ -385,13 +403,20 @@ function SceneInner({
     if (rigMode === 'walk' && !didFaceRef.current) {
       didFaceRef.current = true;
       rig.pitch = 0;
+      // The overlook looks at downtown, with the slight downward tilt it computed. `?face`
+      // below still wins, which is how a second camera angle is asked for.
+      const ov = overlookRef.current?.value;
+      if (wantsOverlook && ov) {
+        rig.yaw = ov.yaw;
+        rig.pitch = ov.pitch;
+      }
       const face =
         typeof window !== 'undefined'
           ? parseFaceParam(window.location.search)
           : null;
       if (face !== null) rig.yaw = yawForBearing(face);
     }
-  }, [rig, mode, framing]);
+  }, [rig, mode, framing, wantsOverlook]);
 
   // R3F's Canvas camera options only apply at creation — sync the palette's
   // fov onto the live camera so the Toy/True-to-life toggle actually changes
@@ -641,6 +666,10 @@ function SceneInner({
     },
     []
   );
+  const handleOverlookReady = useCallback((overlook: OverlookResult | null) => {
+    overlookRef.current = { value: overlook };
+    tryBuildWalkRef.current?.();
+  }, []);
   const trolleyGroundAt = useCallback(
     (x: number, z: number) => groundAtRef.current?.(x, z) ?? 0,
     []
@@ -720,6 +749,10 @@ function SceneInner({
     const terrain = terrainMeshRef.current;
     const groundAt = groundAtRef.current;
     if (!buildings || !terrain || !groundAt) return;
+    // The overlook is a fourth input to the spawn, but only when it was asked for: wait for
+    // WideCity's answer (a pose, or null when nothing qualifies) so the player is never
+    // placed at the default and then moved. Without `?spawn=overlook` this line is inert.
+    if (wantsOverlook && !overlookRef.current) return;
 
     // IDEMPOTENT (#703). Three callbacks call this — terrain mesh, buildings
     // mesh, ground sampler — and any of them can fire more than once. Without
@@ -776,7 +809,20 @@ function SceneInner({
       typeof window !== 'undefined'
         ? parseAtParam(window.location.search)
         : null;
-    if (at) {
+    const overlook = overlookRef.current?.value ?? null;
+    const source = spawnSource(
+      typeof window !== 'undefined' ? window.location.search : '',
+      wantsOverlook && overlook !== null,
+      at !== null
+    );
+    let spawnYaw = 0;
+    if (source === 'overlook' && overlook) {
+      sx = overlook.x;
+      sz = overlook.z;
+      // Park the bike facing downtown, and let the chase camera frame rider and bike.
+      spawnYaw = overlook.yaw;
+      viewRef.current = 'third';
+    } else if (source === 'at' && at) {
       const proj = createProjection(
         manifest.atlasBox ?? manifest.box,
         manifest.vectorOffsetM
@@ -797,7 +843,7 @@ function SceneInner({
     // want no walk mode rather than a walk mode under the map.
     const sy = groundAt(sx, sz);
     ctrl.teleport(sx, sy, sz);
-    ctrl.parkBike(sx, sy, sz); // the bike starts parked at your feet
+    ctrl.parkBike(sx, sy, sz, spawnYaw); // the bike starts parked at your feet
     // Bake any landmark/bridge GLBs that finished loading before walk mode
     // existed (#702). The world was just rebuilt, so previous ids are void.
     colliderIdsRef.current.clear();
@@ -809,7 +855,7 @@ function SceneInner({
 
     walkCtrlRef.current = ctrl;
     setWalkCtrl(ctrl);
-  }, [framing, manifest]);
+  }, [framing, manifest, wantsOverlook]);
 
   // Keep the ref pointing at the current closure so handleGroundReady — declared
   // above, and deliberately dependency-free — always calls the live version.
@@ -1134,8 +1180,9 @@ function SceneInner({
         attach="fog"
         args={[
           mode === 'walk' ? 0xbcd2e8 : d.fogColor,
-          mode === 'walk' ? 1500 : framing.fogNear,
-          mode === 'walk' ? 6000 : framing.fogFar,
+          // The overlook looks across ~5 km to downtown; the default haze would hide it.
+          mode === 'walk' ? (wantsOverlook ? 4000 : 1500) : framing.fogNear,
+          mode === 'walk' ? (wantsOverlook ? 16000 : 6000) : framing.fogFar,
         ]}
       />
       {/* Walk mode uses a fixed bright key (independent of the moody day/grade) so
@@ -1173,6 +1220,7 @@ function SceneInner({
         registerCollider={registerCollider}
         onHouseGround={onHouseGround}
         onGroundReady={handleGroundReady}
+        onOverlookReady={wantsOverlook ? handleOverlookReady : undefined}
         onError={onWorldError}
         onTwinPlaced={handleTwinPlaced}
         onBuildingsMesh={handleBuildingsMesh}
@@ -1409,6 +1457,13 @@ function TwinCanvasInner({
   );
   const [caption, setCaption] = useState<HudCaption | null>(
     hasTour ? { name: site.tour![0].name, blurb: site.tour![0].blurb } : null
+  );
+  // `?clean=1`: scene only, for screenshots. No HUD, readouts or badges; an error message
+  // (worldError) still shows, because a blank scene that hides its own failure is worse.
+  const clean = useMemo(
+    () =>
+      typeof window !== 'undefined' && parseCleanParam(window.location.search),
+    []
   );
   const [showFps, setShowFps] = useState(false);
   const [fps, setFps] = useState<number | undefined>(undefined);
@@ -1711,93 +1766,97 @@ function TwinCanvasInner({
           gizmoMode={gizmoMode}
         />
       </Canvas>
-      {houseFocused && house ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: 84,
-            left: 16,
-            maxWidth: 320,
-            padding: '14px 16px',
-            background: 'rgba(12, 16, 24, 0.72)',
-            backdropFilter: 'blur(10px)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: 12,
-            color: '#f0ead8',
-            fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-            zIndex: 11,
-          }}
-        >
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{house.label}</div>
-          {house.details ? (
-            <dl style={{ margin: '10px 0 0', fontSize: 12.5 }}>
-              {Object.entries(house.details).map(([k, v]) => (
-                <div
-                  key={k}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '2px 0',
-                  }}
-                >
-                  <dt style={{ opacity: 0.65 }}>{k}</dt>
-                  <dd style={{ margin: 0, textAlign: 'right' }}>{v}</dd>
-                </div>
-              ))}
-            </dl>
+      {!clean && (
+        <>
+          {houseFocused && house ? (
+            <div
+              style={{
+                position: 'absolute',
+                top: 84,
+                left: 16,
+                maxWidth: 320,
+                padding: '14px 16px',
+                background: 'rgba(12, 16, 24, 0.72)',
+                backdropFilter: 'blur(10px)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                borderRadius: 12,
+                color: '#f0ead8',
+                fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+                zIndex: 11,
+              }}
+            >
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{house.label}</div>
+              {house.details ? (
+                <dl style={{ margin: '10px 0 0', fontSize: 12.5 }}>
+                  {Object.entries(house.details).map(([k, v]) => (
+                    <div
+                      key={k}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '2px 0',
+                      }}
+                    >
+                      <dt style={{ opacity: 0.65 }}>{k}</dt>
+                      <dd style={{ margin: 0, textAlign: 'right' }}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-      {mode === 'walk' && (
-        <div
-          data-stance={stance}
-          style={{
-            position: 'absolute',
-            top: 84,
-            left: 16,
-            padding: '6px 10px',
-            background: 'rgba(12, 16, 24, 0.72)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: 8,
-            color: '#f0ead8',
-            fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: '0.08em',
-            zIndex: 11,
-          }}
-        >
-          {stance.toUpperCase()}
-        </div>
-      )}
-      {mode === 'walk' && nearBike && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 116,
-            left: 16,
-            padding: '6px 10px',
-            background: 'rgba(12, 16, 24, 0.72)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: 8,
-            color: '#f0ead8',
-            fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-            fontSize: 12,
-            zIndex: 11,
-          }}
-        >
-          🚲 Press B to ride
-        </div>
-      )}
-      {mode === 'walk' && (nearStage || bandPlaying) && (
-        <BandStageControls
-          playing={bandPlaying}
-          muted={bandMuted}
-          onPlayToggle={toggleBandPlaying}
-          onMuteToggle={toggleBandMuted}
-          style={{ position: 'absolute', top: 148, left: 16, zIndex: 11 }}
-        />
+          {mode === 'walk' && (
+            <div
+              data-stance={stance}
+              style={{
+                position: 'absolute',
+                top: 84,
+                left: 16,
+                padding: '6px 10px',
+                background: 'rgba(12, 16, 24, 0.72)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                borderRadius: 8,
+                color: '#f0ead8',
+                fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+                fontSize: 12,
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                zIndex: 11,
+              }}
+            >
+              {stance.toUpperCase()}
+            </div>
+          )}
+          {mode === 'walk' && nearBike && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 116,
+                left: 16,
+                padding: '6px 10px',
+                background: 'rgba(12, 16, 24, 0.72)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                borderRadius: 8,
+                color: '#f0ead8',
+                fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+                fontSize: 12,
+                zIndex: 11,
+              }}
+            >
+              🚲 Press B to ride
+            </div>
+          )}
+          {mode === 'walk' && (nearStage || bandPlaying) && (
+            <BandStageControls
+              playing={bandPlaying}
+              muted={bandMuted}
+              onPlayToggle={toggleBandPlaying}
+              onMuteToggle={toggleBandMuted}
+              style={{ position: 'absolute', top: 148, left: 16, zIndex: 11 }}
+            />
+          )}
+        </>
       )}
       {worldError && (
         <div
@@ -1829,94 +1888,98 @@ function TwinCanvasInner({
           </div>
         </div>
       )}
-      <Hud
-        title={site.name}
-        subtitle={site.subtitle}
-        provenance={manifest.provenance}
-        modes={modes}
-        activeMode={mode}
-        onMode={(m) => setMode(m as CameraMode)}
-        palettes={[
-          { key: 'trueToLife', label: 'True to life' },
-          { key: 'toy', label: 'Toy' },
-        ]}
-        activePalette={paletteKey}
-        onPalette={(p) => setPaletteKey(p as PaletteKey)}
-        views={views}
-        activeView={view}
-        onView={(v) => setView(v as 'massing' | 'asbuilt')}
-        links={hudLinks}
-        sliders={sliders}
-        caption={
-          mode === 'tour' ? caption : (MODE_HINTS[mode] ?? null) // embodied modes explain their controls
-        }
-        directory={directory}
-        directoryOpen={directoryOpen}
-        onDirectoryToggle={toggleDirectory}
-        onDirectorySelect={flyToModel}
-        directoryActive={selectedModel}
-        editActive={editMode}
-        onEditToggle={warehouseModels ? toggleEdit : undefined}
-        toggles={[
-          {
-            key: 'fps',
-            label: 'FPS counter',
-            active: showFps,
-            onToggle: () => setShowFps((v) => !v),
-          },
-        ]}
-        showFps={showFps}
-        fps={fps}
-      />
-      {/* Selected-building info card (normal view): rating, downloads, and a
+      {!clean && (
+        <>
+          <Hud
+            title={site.name}
+            subtitle={site.subtitle}
+            provenance={manifest.provenance}
+            modes={modes}
+            activeMode={mode}
+            onMode={(m) => setMode(m as CameraMode)}
+            palettes={[
+              { key: 'trueToLife', label: 'True to life' },
+              { key: 'toy', label: 'Toy' },
+            ]}
+            activePalette={paletteKey}
+            onPalette={(p) => setPaletteKey(p as PaletteKey)}
+            views={views}
+            activeView={view}
+            onView={(v) => setView(v as 'massing' | 'asbuilt')}
+            links={hudLinks}
+            sliders={sliders}
+            caption={
+              mode === 'tour' ? caption : (MODE_HINTS[mode] ?? null) // embodied modes explain their controls
+            }
+            directory={directory}
+            directoryOpen={directoryOpen}
+            onDirectoryToggle={toggleDirectory}
+            onDirectorySelect={flyToModel}
+            directoryActive={selectedModel}
+            editActive={editMode}
+            onEditToggle={warehouseModels ? toggleEdit : undefined}
+            toggles={[
+              {
+                key: 'fps',
+                label: 'FPS counter',
+                active: showFps,
+                onToggle: () => setShowFps((v) => !v),
+              },
+            ]}
+            showFps={showFps}
+            fps={fps}
+          />
+          {/* Selected-building info card (normal view): rating, downloads, and a
           "may look rough" flag when the model is oversized. In edit mode the
           PlacementEditor (top-right) owns the selection UI, so the card only
           shows outside editing. */}
-      {!editMode && selectedEntry ? (
-        <SelectedBuildingCard
-          entry={selectedEntry}
-          onDismiss={() => setSelectedModel(null)}
-        />
-      ) : null}
-      {locus ? (
-        <LocationHud
-          lat={locus.lat}
-          lon={locus.lon}
-          x={locus.x}
-          z={locus.z}
-          near={locus.near}
-          address={locus.address}
-          osmHref={osmUrl(locus.lat, locus.lon)}
-          onCopy={copySpot}
-          copied={copied}
-        />
-      ) : null}
-      {editMode ? (
-        <PlacementEditor
-          entry={
-            warehouseModels?.models.find((m) => m.slug === selectedModel) ??
-            null
-          }
-          // Live gizmo values overlay the committed override while dragging
-          // (display-only; the commit lands on release).
-          override={
-            (selectedModel && {
-              ...modelOverrides[selectedModel],
-              ...(liveDrag ?? {}),
-            }) ||
-            {}
-          }
-          overrideCount={Object.keys(modelOverrides).length}
-          gizmoMode={gizmoMode}
-          onGizmoMode={setGizmoMode}
-          onChange={patchOverride}
-          onReset={resetSelected}
-          onExport={exportOverrides}
-          onClearAll={clearAll}
-          saveAvailable={saveAvailable}
-          onSaveToFile={saveToFile}
-        />
-      ) : null}
+          {!editMode && selectedEntry ? (
+            <SelectedBuildingCard
+              entry={selectedEntry}
+              onDismiss={() => setSelectedModel(null)}
+            />
+          ) : null}
+          {locus ? (
+            <LocationHud
+              lat={locus.lat}
+              lon={locus.lon}
+              x={locus.x}
+              z={locus.z}
+              near={locus.near}
+              address={locus.address}
+              osmHref={osmUrl(locus.lat, locus.lon)}
+              onCopy={copySpot}
+              copied={copied}
+            />
+          ) : null}
+          {editMode ? (
+            <PlacementEditor
+              entry={
+                warehouseModels?.models.find((m) => m.slug === selectedModel) ??
+                null
+              }
+              // Live gizmo values overlay the committed override while dragging
+              // (display-only; the commit lands on release).
+              override={
+                (selectedModel && {
+                  ...modelOverrides[selectedModel],
+                  ...(liveDrag ?? {}),
+                }) ||
+                {}
+              }
+              overrideCount={Object.keys(modelOverrides).length}
+              gizmoMode={gizmoMode}
+              onGizmoMode={setGizmoMode}
+              onChange={patchOverride}
+              onReset={resetSelected}
+              onExport={exportOverrides}
+              onClearAll={clearAll}
+              saveAvailable={saveAvailable}
+              onSaveToFile={saveToFile}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

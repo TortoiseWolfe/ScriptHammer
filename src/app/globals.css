@@ -1924,6 +1924,19 @@ body.twin-fullscreen [data-site-footer] {
   display: none !important;
 }
 
+/* ?clean=1 (screenshots): the scene and nothing else. TwinCanvasHost adds .twin-clean to
+   <body>; the scene's own HUD is dropped by TwinCanvas. Never set by a normal visit. */
+body.twin-clean [data-global-nav],
+body.twin-clean [data-twin-footer],
+body.twin-clean [data-site-footer],
+body.twin-clean [aria-label='Cookie consent banner'],
+body.twin-clean [aria-label='Install Progressive Web App'],
+body.twin-clean [aria-label='Promotional countdown'],
+body.twin-clean [aria-label^='Accessibility violations'],
+body.twin-clean nextjs-portal {
+  display: none !important;
+}
+
 /* /band ranked-song dials (#1434). The needle rests at its value; the sweep from the
    bottom-left stop is a courtesy and is dropped entirely for reduced motion. */
 .band-needle {
