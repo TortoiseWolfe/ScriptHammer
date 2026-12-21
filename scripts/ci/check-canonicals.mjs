@@ -128,8 +128,8 @@ const OG_IMAGE_RE = /<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i;
 /**
  * Routes that legitimately have no social card, each with the reason.
  *
- * Both are static HTML copied from `public/`, not Next routes — they never pass
- * through the metadata layer at all, and neither is a URL anyone shares.
+ * All are static HTML copied from `public/`, not Next routes — they never pass
+ * through the metadata layer at all, and none is a URL anyone shares.
  */
 const NO_CARD_EXPECTED = new Map([
   [

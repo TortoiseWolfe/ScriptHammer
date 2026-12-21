@@ -27,6 +27,7 @@
 
 import type { Currency, PaymentInterval } from '@/types/payment';
 import { createLogger } from '@/lib/logger';
+import { parsePayPalEnv, paypalModeAgrees } from '@/lib/payments/paypal-mode';
 
 const logger = createLogger('config:payment');
 
@@ -106,6 +107,10 @@ export function validateStripeConfig(serverSide = false): void {
 
 export const paypalConfig = {
   clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '',
+  // 'sandbox' | 'live' | null. The one mode setting (#1193); the Edge Functions read the same
+  // value as the PAYPAL_ENV secret. Null (unset or invalid) keeps PayPal hidden: a client id
+  // alone cannot say which PayPal it belongs to.
+  env: parsePayPalEnv(process.env.NEXT_PUBLIC_PAYPAL_ENV),
   // Recurring billing Plan (operator-created in the PayPal dashboard / API);
   // the plan amount + interval live on the Plan object. Empty → the recurring
   // PayPal path shows a clear "not configured" error instead of silently
@@ -269,7 +274,11 @@ export const subscriptionConfig = {
 
 export const featureFlags = {
   stripeEnabled: !!stripeConfig.publishableKey,
-  paypalEnabled: !!paypalConfig.clientId,
+  // Needs a client id, a named mode, and a mode that agrees with the Stripe key (#1193).
+  paypalEnabled:
+    !!paypalConfig.clientId &&
+    paypalConfig.env !== null &&
+    paypalModeAgrees(paypalConfig.env, stripeConfig.publishableKey),
   cashAppEnabled: !!directPaymentConfig.cashAppCashtag,
   chimeEnabled: !!directPaymentConfig.chimeSign,
 } as const;

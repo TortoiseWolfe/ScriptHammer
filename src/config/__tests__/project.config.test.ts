@@ -42,9 +42,9 @@ describe('Project Configuration', () => {
 
       expect(config.projectName).toBe('ScriptHammer');
       expect(config.projectOwner).toBe('TortoiseWolfe');
-      expect(config.projectDescription).toContain(
-        'production Next.js and Supabase platform'
-      );
+      // Any non-empty description: rebrand.sh writes the fork's own into this field
+      // (#923), so the template's wording cannot be asserted here (#1493).
+      expect(config.projectDescription.trim().length).toBeGreaterThan(0);
       expect(config.basePath).toBe('');
       expect(config.deployUrl).toBe('http://localhost:3000');
     });
@@ -323,9 +323,9 @@ describe('Project Configuration', () => {
 
       expect(manifest.name).toContain('ScriptHammer');
       expect(manifest.short_name).toBe('ScriptHammer');
-      expect(manifest.description).toContain(
-        'production Next.js and Supabase platform'
-      );
+      // The manifest carries the configured description, whatever it is (#1493).
+      expect(manifest.description).toBe(getProjectConfig().projectDescription);
+      expect(manifest.description.trim().length).toBeGreaterThan(0);
       expect(manifest.start_url).toBe('/');
       expect(manifest.display).toBe('standalone');
       expect(manifest.theme_color).toBe('#1a1a2e');

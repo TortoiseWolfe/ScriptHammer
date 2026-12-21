@@ -56,12 +56,17 @@ describe('isUndeliverableAddress', () => {
 });
 
 describe('originVerdict', () => {
-  const allowed = ['https://scripthammer.com', 'http://localhost:3000'];
+  // A neutral host, not this project's own domain (#1493). rebrand.sh rewrites the domain in
+  // every file, and for a fork on github.io it writes a host WITH a path, which is not an
+  // origin at all -- so `originVerdict` refused its own allowlist entry. Nothing here depends
+  // on whose site it is.
+  const site = 'https://site.example';
+  const allowed = [site, 'http://localhost:3000'];
 
   it('prints an allowlisted origin', () => {
-    expect(originVerdict('https://scripthammer.com', allowed)).toEqual({
+    expect(originVerdict(site, allowed)).toEqual({
       ok: true,
-      label: 'https://scripthammer.com',
+      label: site,
     });
   });
 
@@ -76,9 +81,9 @@ describe('originVerdict', () => {
   // The footer used to print the header verbatim, so this exact value would have arrived
   // in the inbox as the page the message came from.
   it.each([
-    'https://scripthammer.com.evil.example',
-    'https://www.scripthammer.com', // redirects to the apex, so never a real page origin
-    'http://scripthammer.com',
+    `${site}.evil.example`,
+    'https://www.site.example', // redirects to the apex, so never a real page origin
+    'http://site.example',
     'http://localhost:3002',
     'null',
   ])('refuses %s', (origin) => {

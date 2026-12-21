@@ -302,7 +302,7 @@ buyers get plain names, developers get the ScriptHammer flavor.
 | `svc-discovery` | Discovery     | **$250**    | one-time  | Deployed staging page on a real URL, working contact form, mobile pass. Credited in full toward any build within 30 days.                               |
 | `svc-landing`   | Landing Page  | **$1,200**  | one-time  | Single page, live on your domain. Form wired to your inbox and phone. Click-to-call, LocalBusiness schema, OG tags, Lighthouse ≥ 90. 2 revision rounds. |
 | `svc-site`      | Business Site | **$3,500**  | one-time  | 5–7 pages, service pages, project gallery, local SEO, blog scaffold, analytics. 3 revision rounds.                                                      |
-| `svc-care`      | Care Plan     | **$99/mo**  | recurring | Hosting, SSL and backups on the buyer's own GitHub and Supabase accounts; dependency updates, uptime monitoring, 30 min of edits per month.                                                                |
+| `svc-care`      | Care Plan     | **$99/mo**  | recurring | Hosting, SSL and backups on the buyer's own GitHub and Supabase accounts; dependency updates, uptime monitoring, 30 min of edits per month.             |
 | `svc-care-pro`  | Care Plan Pro | **$249/mo** | recurring | Care Plan plus content updates, monthly performance report, 2 hr of edits, priority turnaround.                                                         |
 
 **Rules encoded in the catalog, not in prose:**
@@ -316,7 +316,7 @@ buyers get plain names, developers get the ScriptHammer flavor.
 
 | SKU               | Name        | Price                 | Billing   | Contents                                                                                                           |
 | ----------------- | ----------- | --------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `prd-forge`       | Forge       | **Free**              | —         | The starter. MIT. 680+ tests, PWA, auth, payments, themes. Community support.                                      |
+| `prd-forge`       | Forge       | **Free**              | —         | The starter. AGPL-3.0. 2,400+ tests, PWA, auth, payments, themes. Community support.                               |
 | `prd-anvil`       | Anvil       | **$149**              | one-time  | One productized vertical template (Roofer, HVAC, Plumber, Landscaper). Commercial license, unlimited client sites. |
 | `prd-foundry`     | Foundry     | **$49/mo**            | recurring | Every vertical pack, new ones as they ship, private channel, priority issue triage.                                |
 | `prd-field-study` | Field Study | **$2,500**            | one-time  | Done-with-you. Your first client site built alongside you, on stream, over two weeks.                              |

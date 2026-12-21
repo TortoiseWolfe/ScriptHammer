@@ -110,6 +110,10 @@ export const GROUPS = [
     [
       ['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'Card checkout unavailable.'],
       ['NEXT_PUBLIC_PAYPAL_CLIENT_ID', 'PayPal button unavailable.'],
+      [
+        'NEXT_PUBLIC_PAYPAL_ENV',
+        "PayPal button hidden: 'sandbox' or 'live' names which PayPal the client id belongs to (#1193).",
+      ],
       ['NEXT_PUBLIC_CASHAPP_CASHTAG', 'Cash App option hidden.'],
       ['NEXT_PUBLIC_CHIME_SIGN', 'Chime option hidden.'],
     ],

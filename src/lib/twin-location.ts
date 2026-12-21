@@ -221,6 +221,75 @@ export function parseAtParam(
 }
 
 /**
+ * A full camera pose: where the camera is, which way it faces, and its lens.
+ *
+ * `h` is metres in the twin's own vertical frame — the SAME numbers the ground sampler and
+ * the walk controller use — not height above sea level. `heading` is a compass bearing in
+ * degrees (0 = north, 90 = east), `pitch` is degrees above the horizon (negative looks
+ * down) and `fov` is the vertical field of view in degrees.
+ */
+export interface CameraPose {
+  lat: number;
+  lon: number;
+  h: number;
+  heading: number;
+  pitch: number;
+  fov: number;
+}
+
+const DEG = 180 / Math.PI;
+
+/**
+ * The twin's ENU frame has +x east and +z SOUTH, and the three.js camera looks down -z at
+ * yaw 0, so yaw 0 faces north and a positive yaw turns the view to the WEST. A compass
+ * bearing runs the other way, hence the sign flip.
+ */
+export function yawToHeading(yaw: number): number {
+  const deg = (-yaw * DEG) % 360;
+  return deg < 0 ? deg + 360 : deg;
+}
+
+export function headingToYaw(heading: number): number {
+  return -heading / DEG;
+}
+
+/** The `?pose=` payload: `lat,lon,h,heading,pitch,fov`, at the precision a person can use. */
+export function formatPoseParam(p: CameraPose): string {
+  return [
+    p.lat.toFixed(6),
+    p.lon.toFixed(6),
+    p.h.toFixed(1),
+    p.heading.toFixed(1),
+    p.pitch.toFixed(1),
+    p.fov.toFixed(1),
+  ].join(',');
+}
+
+/**
+ * Parse `?pose=lat,lon,h,heading,pitch,fov`, returning null for anything malformed.
+ *
+ * Strict for the same reason `parseAtParam` is: the value becomes where the camera spawns,
+ * and a silently coerced NaN or blank-as-zero puts it outside the world. Null means
+ * "ignore the parameter and spawn normally". The ranges also keep a hand-edited link from
+ * producing an impossible lens (fov 0 or 180) or a camera in space.
+ */
+export function parsePoseParam(search: string): CameraPose | null {
+  const raw = new URLSearchParams(search).get('pose');
+  if (!raw) return null;
+  const parts = raw.split(',');
+  if (parts.length !== 6) return null;
+  if (parts.some((p) => p.trim() === '')) return null;
+  const [lat, lon, h, heading, pitch, fov] = parts.map(Number);
+  if (![lat, lon, h, heading, pitch, fov].every(Number.isFinite)) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  if (h < -500 || h > 10000) return null;
+  if (heading < 0 || heading > 360) return null;
+  if (pitch < -90 || pitch > 90) return null;
+  if (fov < 5 || fov > 120) return null;
+  return { lat, lon, h, heading: heading % 360, pitch, fov };
+}
+
+/**
  * Parse `?face=<compass degrees>`: which way the walker looks on arrival (0 = north,
  * 90 = east). Returns the bearing normalised to [0, 360), or null for anything malformed,
  * so a bad value keeps the default heading rather than turning the camera to `NaN`.
@@ -254,6 +323,9 @@ export interface MarkerInput {
   basePath?: string;
   /** Site slug, e.g. `chatt`. */
   slug: string;
+  /** The camera's full pose. When present the marker also carries it, and its return link
+   *  reopens that exact camera (`?pose=`) instead of just that spot (`?at=`). */
+  pose?: CameraPose;
 }
 
 /**
@@ -272,6 +344,7 @@ export function markerBlock({
   note,
   basePath = '',
   slug,
+  pose,
 }: MarkerInput): string {
   const lines = [
     `found: ${note?.trim() || 'spot'}`,
@@ -279,8 +352,18 @@ export function markerBlock({
     `ENU ${x.toFixed(1)}, ${z.toFixed(1)}`,
   ];
   if (near) lines.push(`near: ${near}`);
-  lines.push(
-    `return: ${basePath}/${slug}/?diorama&walk&at=${lat.toFixed(6)},${lon.toFixed(6)}`
-  );
+  if (pose) {
+    lines.push(
+      `camera: height ${pose.h.toFixed(1)} m, heading ${pose.heading.toFixed(1)}°, ` +
+        `pitch ${pose.pitch.toFixed(1)}°, fov ${pose.fov.toFixed(1)}°`
+    );
+    lines.push(
+      `return: ${basePath}/${slug}/?diorama&walk&pose=${formatPoseParam(pose)}`
+    );
+  } else {
+    lines.push(
+      `return: ${basePath}/${slug}/?diorama&walk&at=${lat.toFixed(6)},${lon.toFixed(6)}`
+    );
+  }
   return lines.join('\n');
 }
