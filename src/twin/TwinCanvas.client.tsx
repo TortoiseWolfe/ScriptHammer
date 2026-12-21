@@ -403,7 +403,14 @@ function SceneInner({
     // Once only, so a later return to Walk keeps the player's own view.
     if (rigMode === 'walk' && !didFaceRef.current) {
       didFaceRef.current = true;
-      rig.pitch = 0;
+      // A `?pose=` link carries its own pitch, parked by `rig.holdAt` as the walk is built.
+      // Levelling here would throw that away: the link reopens at the right place and
+      // heading but looking at the horizon instead of down at the city.
+      const poseLink =
+        typeof window !== 'undefined'
+          ? parsePoseParam(window.location.search)
+          : null;
+      if (!poseLink) rig.pitch = 0;
       const face =
         typeof window !== 'undefined'
           ? parseFaceParam(window.location.search)

@@ -130,8 +130,18 @@ test('fly up, copy the pose, reopen the link: same camera', async ({
     'Space should have lifted the camera well above the spawn'
   ).toBeGreaterThan(ground.pose.h + 3);
 
-  // Reopen from the link, exactly as a reader of the copied block would.
-  await page.goto(`${base()}/chatt/${first.search}`);
+  // Reopen from the link, exactly as a reader of the copied block would. Flying with the
+  // keyboard never tilts the camera, so every pitch above is 0 and a reopen that levelled the
+  // view (the "arrive level" first-entry reset did exactly that) would still match it. Hand the
+  // link a heading, a downward pitch and a zoom of its own, so each one has to survive.
+  const [lat, lon, h] = first.search.split('pose=')[1].split(',');
+  const tilted = {
+    heading: 123,
+    pitch: -22,
+    fov: 55,
+  };
+  const link = `?diorama&walk&pose=${lat},${lon},${h},${tilted.heading},${tilted.pitch},${tilted.fov}`;
+  await page.goto(`${base()}/chatt/${link}`);
   await expect(page.locator('[data-stance]').first()).toBeVisible({
     timeout: 120_000,
   });
@@ -143,7 +153,7 @@ test('fly up, copy the pose, reopen the link: same camera', async ({
   expect(second.lat).toBeCloseTo(a.lat, 5);
   expect(second.lon).toBeCloseTo(a.lon, 5);
   expect(second.h).toBeCloseTo(a.h, 0);
-  expect(second.heading).toBeCloseTo(a.heading, 0);
-  expect(second.pitch).toBeCloseTo(a.pitch, 0);
-  expect(second.fov).toBeCloseTo(a.fov, 0);
+  expect(second.heading).toBeCloseTo(tilted.heading, 0);
+  expect(second.pitch).toBeCloseTo(tilted.pitch, 0);
+  expect(second.fov).toBeCloseTo(tilted.fov, 0);
 });
