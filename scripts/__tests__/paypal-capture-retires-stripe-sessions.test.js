@@ -179,4 +179,63 @@ describe("capture-paypal-order retires the chain's Stripe sessions around the ca
       'the deps are not given the lazy getStripe'
     );
   });
+  it('sweeps after a PENDING capture too, not only a COMPLETED one (#1349)', () => {
+    // A capture PayPal is holding is a payment in flight; a Stripe session opened since the
+    // retirement would be a way to pay twice.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /status === 'COMPLETED' \|\| status === 'PENDING'\) \{\s*let sweepIds/,
+      'the post-capture sweep is not run for PENDING'
+    );
+  });
+
+  it("reads the capture's status, not the order's, so a held capture is not recorded as paid (#1349)", () => {
+    // PayPal answers a capture with an ORDER that reads COMPLETED even while the funds are held;
+    // the hold is on purchase_units[].payments.captures[].status.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /const status: string = effectiveCaptureStatus\(capture\)/,
+      'the recorded status is not read from the capture'
+    );
+    assert.doesNotMatch(
+      src,
+      /const status: string = capture\.status/,
+      'the order status alone records a held capture as succeeded'
+    );
+  });
+
+  it("records a PENDING capture as 'pending' with the redirect marker the paid gate reads (#1349)", () => {
+    // chainHasPending only sees provider paypal + status pending + verification_method redirect.
+    // Writing 'failed' here, or dropping the marker, leaves the gate blind in production.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /status === 'PENDING'\) \{\s*recordedStatus = 'pending'/,
+      "a PENDING capture is not recorded as 'pending'"
+    );
+    assert.match(
+      src,
+      /status: recordedStatus,\s*verification_method: 'redirect'/,
+      'the recorded row does not carry the redirect marker'
+    );
+  });
+
+  it("does not treat a fresh order's own 'pending' row as already captured (#1349)", () => {
+    // create-paypal-order writes every new, uncaptured order as status 'pending'. Returning
+    // PENDING on status alone meant no order was ever captured. The marker is the
+    // verification_method only capture-paypal-order writes, after PayPal answered.
+    const src = code(INDEX);
+    assert.match(
+      src,
+      /result\.status === 'pending' &&\s*result\.verification_method === 'redirect'/,
+      'the early return is not keyed on the capture marker'
+    );
+    assert.doesNotMatch(
+      src,
+      /if \(result\.status === 'pending'\)/,
+      'a bare status check would skip the capture of every fresh order'
+    );
+  });
 });

@@ -8,11 +8,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '../../helpers/real-supabase';
 import { validateEmail } from '@/lib/auth/email-validator';
+import { TEST_PASSWORD } from '../../helpers/test-password';
 
 describe('Sign-In Flow Integration', () => {
   let supabase: ReturnType<typeof createClient>;
   const testEmail = `signin-test-${Date.now()}@example.com`;
-  const testPassword = 'ValidPass123!';
+  const testPassword = TEST_PASSWORD;
   let userId: string;
 
   beforeAll(async () => {

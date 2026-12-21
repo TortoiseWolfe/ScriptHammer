@@ -63,8 +63,10 @@ find specs/*/wireframes -name "*.svg" -not -path "*/includes/*"
 For each SVG, extract measurable patterns (use Python script if available, otherwise do via SVG text scan):
 
 ```bash
-python3 .specify/extensions/wireframe/scripts/inspect.py --report specs/<feature>/wireframes/
+python3 .specify/extensions/wireframe/scripts/inspect-wireframes.py --report --root features/<category>/<NNN-name>/wireframes/
 ```
+
+With no `--root` it reports on every SVG under `features/`.
 
 If the script is not installed, read each SVG and extract:
 

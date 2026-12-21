@@ -251,15 +251,16 @@ jobs:
           # service-role key at all (see #574).
           cp .env.local-supabase .env
           sed -i 's|host\.docker\.internal|localhost|g' .env
-          # Mask each test-user password BEFORE it goes into $GITHUB_ENV. GitHub only
-          # hides values that are stored repository secrets, so without this every
-          # later step's env block printed these values in the public run log.
-          # The values are read inside this loop and never echoed any other way.
-          grep -E '^(export )?TEST_USER_[A-Z_]*PASSWORD=' .env.local-supabase | while IFS= read -r line; do
-            pw="${line#*=}"
-            pw="${pw%$'\r'}"
-            case "$pw" in \"*\") pw="${pw#\"}"; pw="${pw%\"}" ;; \'*\') pw="${pw#\'}"; pw="${pw%\'}" ;; esac
-            if [ -n "$pw" ]; then echo "::add-mask::$pw"; fi
+          # The three test-user passwords are not in any tracked file: nothing seeded may be
+          # a public password. Each is generated here for this run only. Mask it BEFORE it
+          # goes into $GITHUB_ENV: GitHub only hides values that are stored repository
+          # secrets, so without the mask every later step's env block would print it in the
+          # public run log. The values are never echoed any other way.
+          for v in TEST_USER_PRIMARY_PASSWORD TEST_USER_SECONDARY_PASSWORD TEST_USER_TERTIARY_PASSWORD; do
+            pw=$(openssl rand -base64 32)
+            echo "::add-mask::$pw"
+            echo "$v=$pw" >> "$GITHUB_ENV"
+            echo "$v=$pw" >> .env
           done
           grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|TEST_USER_)' .env.local-supabase >> "$GITHUB_ENV"
           {
@@ -283,6 +284,7 @@ jobs:
           DISABLE_BASE_PATH: 'true'
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_e2e_dummy_not_a_real_key
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: e2e_dummy_paypal_client_id
+          NEXT_PUBLIC_PAYPAL_ENV: sandbox
           # Dummy, and never reached: submitToWeb3Forms() THROWS when the key is
           # empty (web3forms.ts:95), so without this the contact form never gets
           # as far as fetch() and its submitting state cannot be observed (#850).
@@ -379,15 +381,16 @@ jobs:
           # service-role key at all (see #574).
           cp .env.local-supabase .env
           sed -i 's|host\.docker\.internal|localhost|g' .env
-          # Mask each test-user password BEFORE it goes into $GITHUB_ENV. GitHub only
-          # hides values that are stored repository secrets, so without this every
-          # later step's env block printed these values in the public run log.
-          # The values are read inside this loop and never echoed any other way.
-          grep -E '^(export )?TEST_USER_[A-Z_]*PASSWORD=' .env.local-supabase | while IFS= read -r line; do
-            pw="${line#*=}"
-            pw="${pw%$'\r'}"
-            case "$pw" in \"*\") pw="${pw#\"}"; pw="${pw%\"}" ;; \'*\') pw="${pw#\'}"; pw="${pw%\'}" ;; esac
-            if [ -n "$pw" ]; then echo "::add-mask::$pw"; fi
+          # The three test-user passwords are not in any tracked file: nothing seeded may be
+          # a public password. Each is generated here for this run only. Mask it BEFORE it
+          # goes into $GITHUB_ENV: GitHub only hides values that are stored repository
+          # secrets, so without the mask every later step's env block would print it in the
+          # public run log. The values are never echoed any other way.
+          for v in TEST_USER_PRIMARY_PASSWORD TEST_USER_SECONDARY_PASSWORD TEST_USER_TERTIARY_PASSWORD; do
+            pw=$(openssl rand -base64 32)
+            echo "::add-mask::$pw"
+            echo "$v=$pw" >> "$GITHUB_ENV"
+            echo "$v=$pw" >> .env
           done
           grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|TEST_USER_)' .env.local-supabase >> "$GITHUB_ENV"
           {
@@ -584,6 +587,18 @@ jobs:
         run: |
           npx serve out -l 3000 &
           npx wait-on http://localhost:3000 --timeout 60000
+          # WEBKIT FLAKE EVIDENCE (#1480). On run 42530313985 three WebKit tests lost
+          # every request at once ("WebKit encountered an internal error", the app origin
+          # AND the Supabase origin together), about 2.5 minutes into the browser's life on
+          # two different runners. That reads as WebKit's network process dying, and
+          # nothing the run keeps says why. Record memory, container deaths and the kernel
+          # log for WebKit shards so the next occurrence names its cause. Read-only; the
+          # tests never see it.
+          mkdir -p ci-monitor
+          if [ "${{ matrix.browser }}" = "webkit" ]; then
+            ( while true; do echo "== $(date -u +%T) $(free -m | awk 'NR==2{print "used="$3"MB free="$4"MB avail="$7"MB"}') load=$(cut -d' ' -f1-3 /proc/loadavg)"; sleep 5; done ) > ci-monitor/host.log 2>&1 &
+            docker events --format '{{.Time}} {{.Type}} {{.Action}} {{.Actor.Attributes.name}}' --filter event=die --filter event=oom --filter event=kill --filter event=restart --filter event=health_status > ci-monitor/docker-events.log 2>&1 &
+          fi
           # JSON as well as line: parity is decided on COUNTS, and the line
           # reporter's summary is not machine-readable. `|| true` so a failing
           # shard still uploads its results — a parity run that discards the
@@ -639,6 +654,12 @@ jobs:
               $WORKERS_FLAG \
               --grep-invert='@hosted' \
               --reporter=line,json,./tests/e2e/reporters/assertion-count-reporter.ts || true
+          if [ "${{ matrix.browser }}" = "webkit" ]; then
+            kill $(jobs -p) 2>/dev/null || true
+            # A killed process or a crash shows here when the kernel did it. `|| true`
+            # because dmesg may be restricted; the other two logs still tell the story.
+            { sudo dmesg -T 2>/dev/null || dmesg -T 2>/dev/null || true; } | grep -iE 'oom|out of memory|killed process|segfault|webkit' > ci-monitor/dmesg.log || true
+          fi
         env:
           CI: 'true'
           SKIP_WEBSERVER: 'true'
@@ -781,17 +802,48 @@ jobs:
       # run then discards. That cost real time on #757, where three occurrences were
       # diagnosed from log text because the trace it advertised did not exist.
       #
-      # ONLY ON FAILURE, deliberately. On a green run this directory is noise, and
-      # uploading it from every selected shard would trade one waste for another. The
-      # artifact is worth having exactly when someone is about to go looking for it.
+      # ONLY WHEN SOMEONE WILL LOOK, deliberately. On a green run this directory is
+      # noise, and uploading it from every selected shard would trade one waste for
+      # another. Someone looks when a shard failed, AND when a test flaked (#1524):
+      # a flaky test passes on its retry, so the shard is green, `failure()` is false,
+      # and the failed attempt's screenshot, video and `error-context.md`, plus the
+      # retry's trace, were thrown away. That is how landmarks.spec.ts:256 flaked once
+      # (run 44398167419) and the artifacts that would have named the cause did not
+      # exist. Playwright keeps the failed attempt's files when the retry passes, and
+      # `results.json` counts it in `stats.flaky`, so the step below reads that.
+      - name: Did this shard record a flaky test?
+        if: always()
+        id: flaky
+        run: |
+          n=$(jq -r '.stats.flaky // 0' results.json 2>/dev/null || echo 0)
+          n=${n:-0}
+          echo "flaky tests in this shard: $n"
+          if [ "$n" -gt 0 ]; then
+            echo "flaky=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "flaky=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload failure diagnostics
-        if: failure()
+        if: failure() || steps.flaky.outputs.flaky == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: e2e-local-diagnostics-${{ steps.slug.outputs.id }}
           path: test-results/
           retention-days: 3
           # A green shard in a red run has nothing here; that is not an error.
+          if-no-files-found: ignore
+
+      # The host log, container-death log and kernel log recorded around the WebKit run
+      # (see "WEBKIT FLAKE EVIDENCE" in the Run step). Uploaded always: the shard that
+      # flakes passes on retry, so only an unconditional upload keeps the evidence.
+      - name: Upload WebKit host monitor
+        if: always() && matrix.browser == 'webkit'
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-local-monitor-${{ steps.slug.outputs.id }}
+          path: ci-monitor/
+          retention-days: 3
           if-no-files-found: ignore
 
   # ==========================================================================

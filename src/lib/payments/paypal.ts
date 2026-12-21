@@ -5,6 +5,7 @@
 
 import { paypalConfig } from '@/config/payment';
 import { createLogger } from '@/lib/logger';
+import { assertServerMode } from '@/lib/payments/paypal-mode';
 import { supabase } from '@/lib/supabase/client';
 
 const logger = createLogger('payments:paypal');
@@ -105,7 +106,8 @@ export async function createPayPalOrder(
     throw new Error(error.error || 'Failed to create PayPal order');
   }
 
-  const { orderId } = await response.json();
+  const { orderId, env } = await response.json();
+  assertServerMode(env, paypalConfig.env);
   return orderId;
 }
 
@@ -114,7 +116,7 @@ export async function createPayPalOrder(
  */
 export async function approvePayPalOrder(
   orderId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; pending?: boolean; error?: string }> {
   try {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/capture-paypal-order`,
@@ -137,6 +139,13 @@ export async function approvePayPalOrder(
 
     if (status === 'COMPLETED') {
       return { success: true };
+    } else if (status === 'PENDING') {
+      return {
+        success: false,
+        pending: true,
+        error:
+          'Your PayPal payment is still processing. Please wait for it before paying another way.',
+      };
     } else {
       return { success: false, error: `Order status: ${status}` };
     }
@@ -185,7 +194,8 @@ export async function createPayPalSubscription(
     throw new Error(error.error || 'Failed to create PayPal subscription');
   }
 
-  const { subscriptionId } = await response.json();
+  const { subscriptionId, env } = await response.json();
+  assertServerMode(env, paypalConfig.env);
   return subscriptionId;
 }
 

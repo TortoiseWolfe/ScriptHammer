@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { TEST_EMAIL, TEST_PASSWORD } from '../../fixtures/test-user';
+import { TEST_EMAIL, getTestPassword } from '../../fixtures/test-user';
 
 // Contract tests use real Supabase - create client directly
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -28,22 +28,23 @@ describe('Supabase Auth Sign-In Contract', () => {
   it('should accept valid credentials', async () => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: TEST_EMAIL,
-      password: TEST_PASSWORD,
+      password: getTestPassword(),
     });
 
     expect(error).toBeNull();
-    expect(data.session).toBeDefined();
-    expect(data.user).toBeDefined();
+    expect(data.session).not.toBeNull();
+    expect(data.user).not.toBeNull();
     expect(data.user?.email).toBe(TEST_EMAIL);
   });
 
   it('should return session with access token', async () => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: TEST_EMAIL,
-      password: TEST_PASSWORD,
+      password: getTestPassword(),
     });
 
     expect(error).toBeNull();
+    expect(data.session).not.toBeNull();
     expect(data.session).toHaveProperty('access_token');
     expect(data.session).toHaveProperty('refresh_token');
     expect(data.session).toHaveProperty('expires_in');
@@ -55,10 +56,10 @@ describe('Supabase Auth Sign-In Contract', () => {
   it('should reject invalid email', async () => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: 'nonexistent@example.com',
-      password: TEST_PASSWORD,
+      password: getTestPassword(),
     });
 
-    expect(error).toBeDefined();
+    expect(error).not.toBeNull();
     expect(error?.message).toContain('Invalid');
     expect(data.session).toBeNull();
   });
@@ -69,7 +70,7 @@ describe('Supabase Auth Sign-In Contract', () => {
       password: 'WrongPassword123!',
     });
 
-    expect(error).toBeDefined();
+    expect(error).not.toBeNull();
     expect(error?.message).toContain('Invalid');
     expect(data.session).toBeNull();
   });
@@ -77,7 +78,7 @@ describe('Supabase Auth Sign-In Contract', () => {
   it('should handle case-insensitive email', async () => {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: TEST_EMAIL.toUpperCase(),
-      password: TEST_PASSWORD,
+      password: getTestPassword(),
     });
 
     // Supabase normalizes email to lowercase

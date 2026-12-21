@@ -329,6 +329,7 @@ STRIPE_WEBHOOK_SECRET=whsec_xxxxx
 4. Webhook URL: `https://your-project.supabase.co/functions/v1/paypal-webhook`
 5. Event types:
    - `PAYMENT.CAPTURE.COMPLETED`
+   - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`

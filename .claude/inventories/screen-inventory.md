@@ -20,7 +20,7 @@ Generated: 2026-05-06 17:45 UTC | Source: `features/*/*/wireframes/`
 | enhancements/018-font-switcher                 | 2         |
 | enhancements/019-google-analytics              | 2         |
 | enhancements/021-geolocation-map               | 1         |
-| foundation/000-brand-identity                  | 1         |
+| foundation/000-brand-identity                  | 0         |
 | foundation/000-landing-page                    | 2         |
 | foundation/000-rls-implementation              | 1         |
 | foundation/001-wcag-aa-compliance              | 3         |

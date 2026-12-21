@@ -7,20 +7,50 @@ import { resetInstallPromptForTests } from '@/lib/pwa/install-prompt';
 import { THEMES } from '@/config/themes';
 import { CONSENT_STORAGE_KEY } from '@/config/accessibility-tokens';
 
-const { signOut, checkIsAdmin } = vi.hoisted(() => ({
+const { signOut, checkIsAdmin, band } = vi.hoisted(() => ({
   signOut: vi.fn(),
   checkIsAdmin: vi.fn().mockResolvedValue(false),
+  // Whether the private band overlay is copied in. The real module is a constant `false` in the
+  // public template, so a test gated on it (`it.runIf`) was skipped on every public run and the
+  // band link was never exercised. Both builds are driven from here instead, so each case runs.
+  band: { present: false },
+}));
+
+vi.mock('@/extensions/house-band', () => ({
+  HouseBandCredits: () => null,
+  get HOUSE_BAND_PRESENT() {
+    return band.present;
+  },
+}));
+
+// A client-side `next/link` also renders an <a>, so `tagName === 'A'` cannot tell it from the
+// plain anchor a `reload: true` entry renders (#1571). This stand-in marks the client Link, so a
+// test can assert an entry is NOT one: the plain anchor has no such attribute.
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} data-next-link="client" {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 
-let user: { id: string } | null = null;
+let user: { id: string; user_metadata?: Record<string, unknown> } | null = null;
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user, signOut }),
 }));
+let profileState: {
+  profile: { display_name: string; avatar_url?: string | null } | null;
+  loading: boolean;
+} = { profile: { display_name: 'Ada' }, loading: false };
 vi.mock('@/hooks/useUserProfile', () => ({
-  useUserProfile: () => ({ profile: { display_name: 'Ada' } }),
+  useUserProfile: () => profileState,
 }));
 
 let unread = 0;
@@ -51,7 +81,9 @@ vi.mock('@/components/navigation/FontSizeControl', () => ({
   TextSettingsPanel: () => <div data-testid="text-settings-panel" />,
 }));
 vi.mock('@/components/atomic/AvatarDisplay', () => ({
-  default: () => <span data-testid="avatar" />,
+  default: ({ avatarUrl }: { avatarUrl?: string | null }) => (
+    <span data-testid="avatar" data-avatar-url={avatarUrl ?? ''} />
+  ),
 }));
 
 let renderer: 'atlas' | 'diorama' = 'atlas';
@@ -71,9 +103,11 @@ beforeEach(() => {
   resetInstallPromptForTests();
   pathname = '/';
   user = null;
+  profileState = { profile: { display_name: 'Ada' }, loading: false };
   unread = 0;
   renderer = 'atlas';
   signOut.mockClear();
+  band.present = false;
   checkIsAdmin.mockClear().mockResolvedValue(false);
   localStorage.clear();
   // sessionStorage too: applyTheme writes there on EVERY path, consent or not, so
@@ -148,10 +182,11 @@ describe('GlobalNav destinations', () => {
       'Game',
       'Payments',
       'Schedule',
-      'Band',
     ]) {
       expect(screen.getByRole('menuitem', { name: label })).toBeInTheDocument();
     }
+    // The public template has no band, so it has no link to one.
+    expect(screen.queryByRole('menuitem', { name: 'Band' })).toBeNull();
   });
 
   it('uses a FULL navigation for the two map entries', async () => {
@@ -163,16 +198,20 @@ describe('GlobalNav destinations', () => {
     // nav would keep the current renderer and atlas↔diorama could never switch.
     const atlas = screen.getByRole('menuitem', { name: 'Atlas' });
     expect(atlas.tagName).toBe('A');
+    // tagName alone passes for a next/link too; this is the part that fails without reload:true.
+    expect(atlas).not.toHaveAttribute('data-next-link');
     expect(atlas.getAttribute('href')).toContain('/chatt');
   });
 
   it('opens /band with a FULL document load, so no tracker survives into it (#1408)', async () => {
+    band.present = true;
     const u = userEvent.setup();
     render(<GlobalNav />);
     await u.click(screen.getByRole('button', { name: 'Demos' }));
-    const band = screen.getByRole('menuitem', { name: 'Band' });
-    expect(band.tagName).toBe('A');
-    expect(band.getAttribute('href')).toContain('/band');
+    const bandLink = screen.getByRole('menuitem', { name: 'Band' });
+    expect(bandLink.tagName).toBe('A');
+    expect(bandLink).not.toHaveAttribute('data-next-link');
+    expect(bandLink.getAttribute('href')).toContain('/band');
   });
 });
 
@@ -228,6 +267,50 @@ describe('GlobalNav authentication', () => {
     expect(screen.queryByRole('link', { name: 'Sign In' })).toBeNull();
   });
 
+  // #1514: the auth-metadata avatar is only a mirror and can point at a file
+  // that remove already deleted. Requesting it makes storage answer HTTP 400,
+  // which WebKit logs as a console error and fails every "no console errors" test.
+  describe('avatar source (#1514)', () => {
+    const MIRROR = 'http://storage.test/avatars/u1/gone.webp';
+    const NEW = 'http://storage.test/avatars/u1/new.webp';
+
+    it('does not request the metadata avatar when the profile has none', () => {
+      user = { id: 'user-1', user_metadata: { avatar_url: MIRROR } };
+      profileState = {
+        profile: { display_name: 'Ada', avatar_url: null },
+        loading: false,
+      };
+      render(<GlobalNav />);
+      expect(screen.getByTestId('avatar')).toHaveAttribute(
+        'data-avatar-url',
+        ''
+      );
+    });
+
+    it('does not request the metadata avatar while the profile is still loading', () => {
+      user = { id: 'user-1', user_metadata: { avatar_url: MIRROR } };
+      profileState = { profile: null, loading: true };
+      render(<GlobalNav />);
+      expect(screen.getByTestId('avatar')).toHaveAttribute(
+        'data-avatar-url',
+        ''
+      );
+    });
+
+    it('shows the profile avatar when there is one', () => {
+      user = { id: 'user-1', user_metadata: { avatar_url: MIRROR } };
+      profileState = {
+        profile: { display_name: 'Ada', avatar_url: NEW },
+        loading: false,
+      };
+      render(<GlobalNav />);
+      expect(screen.getByTestId('avatar')).toHaveAttribute(
+        'data-avatar-url',
+        NEW
+      );
+    });
+  });
+
   it('makes the account trigger a real button that reports its state (#1018)', async () => {
     // Was an it.fails. It used to be a `<label tabIndex={0}>` inside a DaisyUI
     // `:focus-within` dropdown — the pattern #378 rejected for Display and Demos
@@ -277,6 +360,18 @@ describe('GlobalNav authentication', () => {
 
   it('hides the admin link from a non-admin', async () => {
     user = { id: 'user-1' };
+    const u = userEvent.setup();
+    render(<GlobalNav />);
+    await u.click(screen.getByLabelText('User account menu'));
+    await waitFor(() => expect(checkIsAdmin).toHaveBeenCalledWith('user-1'));
+    expect(screen.queryByRole('link', { name: 'Admin Dashboard' })).toBeNull();
+  });
+
+  it('hides the admin link, with no unhandled rejection, when the admin check request fails', async () => {
+    // checkIsAdmin throws when the request fails. An unhandled rejection fails
+    // the whole vitest run, so reaching the assertions is itself the proof.
+    user = { id: 'user-1' };
+    checkIsAdmin.mockRejectedValue(new Error('network down'));
     const u = userEvent.setup();
     render(<GlobalNav />);
     await u.click(screen.getByLabelText('User account menu'));

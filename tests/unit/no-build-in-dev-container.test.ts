@@ -293,10 +293,15 @@ describe('production builds never run in the dev container (#293, #508)', () => 
     if (!existsSync(generated)) return;
     const body = readFileSync(generated, 'utf8');
 
+    // Counted in posts, not bytes (#1493): a rebranded fork keeps one `hello-world`
+    // post, so the 10 KB floor written for the template's 19 posts failed on every
+    // fork while the scan below was still valid. What makes the scan meaningless is
+    // an index with no post content in it.
+    const index = JSON.parse(body) as { posts: { content: string }[] };
     expect(
-      body.length,
-      'blog-data.json is too small to contain the posts, so scanning it proves nothing'
-    ).toBeGreaterThan(10_000);
+      index.posts.filter((p) => p.content.length > 0).length,
+      'blog-data.json holds no post content, so scanning it proves nothing'
+    ).toBeGreaterThan(0);
 
     const offences = body
       .split(/\\n|","/)
