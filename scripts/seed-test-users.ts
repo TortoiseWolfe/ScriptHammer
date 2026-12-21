@@ -26,12 +26,10 @@ import * as crypto from 'crypto';
 import { requireApprovedTarget } from './lib/supabase-target';
 
 // #877: announce and gate the destination before this script writes anything.
-requireApprovedTarget('seed-test-users');
+const supabaseUrl = requireApprovedTarget('seed-test-users').url;
 
-// In-container admin client: prefer SUPABASE_ADMIN_URL (compose-internal Kong)
-// for the local sandbox; falls back to the public URL for cloud/CI (#121).
-const supabaseUrl =
-  process.env.SUPABASE_ADMIN_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+// The address is the one the guard approved: SUPABASE_ADMIN_URL (compose-internal
+// Kong) for the local sandbox, else the public URL for cloud/CI (#121).
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Get passwords from env vars - REQUIRED, no fallbacks
