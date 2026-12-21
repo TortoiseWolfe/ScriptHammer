@@ -327,6 +327,7 @@ jobs:
           # test.skip'd; the rest only assert UI render + consent flow.
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_e2e_dummy_not_a_real_key
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: e2e_dummy_paypal_client_id
+          NEXT_PUBLIC_PAYPAL_ENV: sandbox
           # Dummy, and never reached: submitToWeb3Forms() THROWS when the key is
           # empty (web3forms.ts:95), so without this the contact form never gets
           # as far as fetch() and its submitting state cannot be observed (#850).
@@ -530,6 +531,7 @@ jobs:
           NEXT_PUBLIC_EMAILJS_TEMPLATE_ID: ${{ vars.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID }}
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_e2e_dummy_not_a_real_key
           NEXT_PUBLIC_PAYPAL_CLIENT_ID: e2e_dummy_paypal_client_id
+          NEXT_PUBLIC_PAYPAL_ENV: sandbox
           # Dummy, and never reached: submitToWeb3Forms() THROWS when the key is
           # empty (web3forms.ts:95), so without this the contact form never gets
           # as far as fetch() and its submitting state cannot be observed (#850).
@@ -865,6 +867,12 @@ jobs:
           # auth-state artifact, which we downloaded above. Without --no-deps,
           # Playwright tries to re-run setup with the matrix browser, which
           # fails because firefox/webkit shards don't install chromium.
+          #
+          # --grep-invert='@local-only' (#1510): thirty-one tests (28 admin tests that seed and
+          # delete data, 3 that submit a real sign-in form) cannot run against the shared,
+          # CAPTCHA-protected hosted project. They used to be listed here as "30 skipped".
+          # They still run on the required local lane. The same flag is on the other two
+          # shard jobs below, and the report job's verdict now fails any skip on this lane.
           WORKERS_FLAG=""
           if [ -n "$WORKERS" ]; then
             WORKERS_FLAG="--workers=$WORKERS"
@@ -875,6 +883,7 @@ jobs:
             --reporter=blob,list,./tests/e2e/reporters/assertion-count-reporter.ts \
             --trace=on-first-retry \
             --no-deps \
+            --grep-invert='@local-only' \
             $WORKERS_FLAG
 
       - name: Upload blob report
@@ -1052,6 +1061,7 @@ jobs:
             --reporter=blob,list,./tests/e2e/reporters/assertion-count-reporter.ts \
             --trace=on-first-retry \
             --no-deps \
+            --grep-invert='@local-only' \
             $WORKERS_FLAG
       - name: Upload blob report
         if: always()
@@ -1209,6 +1219,7 @@ jobs:
             --reporter=blob,list,./tests/e2e/reporters/assertion-count-reporter.ts \
             --trace=on-first-retry \
             --no-deps \
+            --grep-invert='@local-only' \
             $WORKERS_FLAG
       - name: Upload blob report
         if: always()

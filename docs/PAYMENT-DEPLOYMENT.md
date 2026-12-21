@@ -86,7 +86,13 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxxxxxxxxxx
 NEXT_PUBLIC_STRIPE_PRICE_ID=price_xxxxxxxxxxxxxxxxxxxxxxxx
 NEXT_PUBLIC_PAYPAL_CLIENT_ID=your-paypal-client-id
+NEXT_PUBLIC_PAYPAL_ENV=sandbox
 ```
+
+**`NEXT_PUBLIC_PAYPAL_ENV`** says whether that client id is a `sandbox` or a `live` one. Unset, or a
+value that disagrees with the Stripe key (`pk_test_` pairs with `sandbox`, `pk_live_` with `live`),
+hides the PayPal tab instead of guessing. The Edge Functions read the same word as the Supabase
+secret `PAYPAL_ENV` (below), and the **PayPal Mode** workflow fails when the two differ.
 
 **`NEXT_PUBLIC_STRIPE_PRICE_ID`** powers the recurring Subscribe flow: the plan
 amount and interval live on an operator-created Stripe **Price** object, not in
@@ -128,6 +134,7 @@ STRIPE_SECRET_KEY        sk_test_…
 STRIPE_WEBHOOK_SECRET    whsec_…
 PAYPAL_CLIENT_SECRET     …
 PAYPAL_WEBHOOK_ID        …
+PAYPAL_ENV               sandbox (or live)
 NEXT_PUBLIC_SITE_URL     https://yourdomain.com
 ```
 
@@ -227,6 +234,7 @@ All functions above are deployed to this project's prod (see the Step 4 note). O
 2. **Webhook URL**: the URL printed by `supabase functions deploy paypal-webhook` in Step 4
 3. **Event types**:
    - `PAYMENT.CAPTURE.COMPLETED`
+   - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`
@@ -290,7 +298,7 @@ After sandbox smoke-test passes:
 
 1. **Stripe**: Toggle from Test → Live mode in the dashboard. The keys regenerate — re-grab `pk_live_...`, `sk_live_...`, and create a new live webhook endpoint to grab its `whsec_...`.
 2. **PayPal**: Repeat Step 5 in the Live (not Sandbox) dashboard.
-3. **Update** `.env` and `supabase secrets set ...` with live values.
+3. **Update** `.env` and `supabase secrets set ...` with live values, including `PAYPAL_ENV=live` (Supabase secret) and `NEXT_PUBLIC_PAYPAL_ENV=live` (GitHub Actions variable). Delete `PAYPAL_API_BASE` if it is set.
 4. **Smoke-test** a $1 real charge on your own card via `/payment-demo`, then refund it from the provider dashboard. Confirm:
    - Money lands in Stripe / PayPal
    - `payment_intents.status = 'succeeded'`

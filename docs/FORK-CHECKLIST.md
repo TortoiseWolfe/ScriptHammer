@@ -10,9 +10,9 @@ If you've never touched the repo before, start at the top and work down. Each st
 
 ## Setup order (do these in order)
 
-### 1. Rebrand the repo (~15 min, of which 71s is the script)
+### 1. Rebrand the repo (~15 min, of which 245s is the script)
 
-ScriptHammer ships with 932 files that reference its own name, theme, and Docker service. The included `scripts/rebrand.sh` rewrites them all for you.
+ScriptHammer ships with 999 files that reference its own name, theme, and Docker service. The included `scripts/rebrand.sh` rewrites them all for you.
 
 - **Run**: `./scripts/rebrand.sh <YourProjectName> <YourGitHubUser> "<one-line description>" --icon path/to/mark.svg --preserve-ssh`
   - Example: `./scripts/rebrand.sh MyCoolApp myuser "My awesome app" --icon mark.svg --preserve-ssh`
@@ -43,6 +43,7 @@ ScriptHammer ships with 932 files that reference its own name, theme, and Docker
   - Run `./scripts/rebrand.sh --help` for the full flag list.
 - **Full guide**: [`docs/FORKING.md` — Quick Start](FORKING.md#quick-start-5-minutes)
 - **Why it matters**: skipping this leaves your fork branded as "ScriptHammer" everywhere.
+- **What the script does not remove**: the template author's own pages (a 3D city, a pricing page, terms, credits, two footer links). Delete them before you publish; the list is in [`docs/FORKING.md` — What your fork still carries](FORKING.md#what-your-fork-still-carries-and-how-to-remove-it).
 
 ### 2. Create your Supabase project (~10 min)
 
@@ -285,6 +286,7 @@ whole list is here rather than the four that usually matter.
 | --- | --- | --- |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Variable | Card checkout unavailable. |
 | `NEXT_PUBLIC_PAYPAL_CLIENT_ID` | Secret | PayPal button unavailable. |
+| `NEXT_PUBLIC_PAYPAL_ENV` | Variable | PayPal button hidden: 'sandbox' or 'live' names which PayPal the client id belongs to (#1193). |
 | `NEXT_PUBLIC_CASHAPP_CASHTAG` | Variable | Cash App option hidden. |
 | `NEXT_PUBLIC_CHIME_SIGN` | Variable | Chime option hidden. |
 

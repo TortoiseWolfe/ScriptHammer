@@ -164,6 +164,42 @@ describe('worktree setup (#932)', () => {
     }
   });
 
+  test('the port probe is bounded and steps past a port that answers (#1489)', () => {
+    // On WSL2 a connect to an unused port can wait out the system timeout (142
+    // seconds, measured) instead of being refused. A fake `timeout` on PATH records
+    // the limit the script asks for and answers as if 3002 had a listener, which
+    // tests both halves without binding a real port: the limit is short, and an
+    // answering port is skipped while a silent one is taken.
+    const { base, wt } = scratchWorktree();
+    try {
+      const shimDir = path.join(base, 'shim');
+      const log = path.join(base, 'timeout-limits.log');
+      fs.mkdirSync(shimDir);
+      fs.writeFileSync(
+        path.join(shimDir, 'timeout'),
+        `#!/bin/bash\necho "$1" >> '${log}'\ncase "$*" in *'/3002'*) exit 0 ;; *) exit 124 ;; esac\n`
+      );
+      fs.chmodSync(path.join(shimDir, 'timeout'), 0o755);
+      execFileSync('bash', [path.join(wt, 'scripts', 'worktree-setup.sh')], {
+        cwd: wt,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
+      });
+      const limits = fs.readFileSync(log, 'utf8').trim().split('\n');
+      assert.ok(limits.length >= 2, 'both 3002 and 3003 are probed');
+      for (const limit of limits) {
+        assert.ok(
+          Number(limit) > 0 && Number(limit) <= 5,
+          `probe limit "${limit}" must be a few seconds at most`
+        );
+      }
+      const env = fs.readFileSync(path.join(wt, '.env'), 'utf8');
+      assert.match(env, /^SH_PORT=3003$/m, '3002 answered, so it is in use');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test('is a no-op in an ordinary checkout', () => {
     const { base, main } = scratchWorktree();
     try {

@@ -39,7 +39,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
-import { getPayPalAccessToken } from '../_shared/paypal.ts';
+import { getPayPalAccessToken, paypalApiBase } from '../_shared/paypal.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
   apiVersion: '2024-06-20',
@@ -50,9 +50,8 @@ const supabaseUrl =
   Deno.env.get('SUPABASE_URL') ?? Deno.env.get('NEXT_PUBLIC_SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-// PayPal base URL: sandbox by default, overridable for live via env.
-const PAYPAL_API =
-  Deno.env.get('PAYPAL_API_BASE') ?? 'https://api-m.sandbox.paypal.com';
+// PayPal base URL follows the one PAYPAL_ENV setting (sandbox | live), see _shared/paypal.ts.
+const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
 
 interface RequestBody {
   subscription_id?: string;

@@ -18,10 +18,20 @@ describe('generateMetadata — the home title tagline', () => {
     vi.unstubAllEnvs();
   });
 
-  it('keeps this repo’s own tagline by default', async () => {
+  it('uses the tagline in project.config by default', async () => {
+    // Derived from the config this checkout ships, not typed out (#1493). This
+    // repo opts in to "Modern Web Starter"; rebrand.sh deliberately clears it so a
+    // fork's title is its bare name. A literal passed in one and failed in the
+    // other, which is a fidelity gap in the test, not in the rebrand.
     vi.stubEnv('NEXT_PUBLIC_PROJECT_NAME', '');
     vi.stubEnv('NEXT_PUBLIC_PROJECT_TAGLINE', undefined as unknown as string);
-    expect(await homeTitle()).toBe('ScriptHammer - Modern Web Starter');
+    vi.resetModules();
+    const { projectConfig } = await import('@/config/project.config');
+    const { projectName, projectTagline } = projectConfig;
+    expect(projectName).not.toBe('');
+    expect(await homeTitle()).toBe(
+      projectTagline ? `${projectName} - ${projectTagline}` : projectName
+    );
   });
 
   it('lets a fork set its own tagline', async () => {

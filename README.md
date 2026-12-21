@@ -10,7 +10,7 @@
 <p align="center">
   <img
     src="./docs/architecture/architecture-simple.png"
-    alt="ScriptHammer architecture overview. Your code is built ahead of time by pnpm into a Next.js static export served from GitHub Pages, so there's no application server. In the browser, a React app with a service worker and local storage talks directly to a managed Supabase backend providing Postgres with Row-Level Security, auth, realtime, and file storage. Twelve Deno Edge Functions handle anything needing a secret, including payments, subscriptions, and email, and call out to Stripe, PayPal, and Resend, which webhook their results back."
+    alt="ScriptHammer architecture overview. Your code is built ahead of time by pnpm into a Next.js static export served from GitHub Pages, so there's no application server. In the browser, a React app with a service worker and local storage talks directly to a managed Supabase backend providing Postgres with Row-Level Security, auth, realtime, and file storage. The Deno Edge Functions handle anything needing a secret, including payments, subscriptions, and email, and call out to Stripe, PayPal, and Resend, which webhook their results back."
     width="900">
 </p>
 
@@ -21,7 +21,8 @@
 This is a real product, not a scaffold. It runs at [scripthammer.com](https://www.scripthammer.com/) with OAuth and email sign-in, Stripe and PayPal payments, end-to-end encrypted messaging, an admin surface, and an installable offline-capable app that meets WCAG AA.
 
 You can also fork it and build your own thing on top. Measured, by doing it: the rebrand
-script itself takes **71 seconds** and rewrites **932 files**, you have a rebranded fork in
+script itself takes **245 seconds** and rewrites **999 files** (re-counted 2026-11-29, in a
+two-CPU container), you have a rebranded fork in
 about **11 minutes**, and a
 green build and test suite in about **28**. Most of that is one cold `docker compose up`.
 
@@ -86,6 +87,12 @@ container, so Docker is all your own machine needs: the script needs Node.js and
 without it, and the container has it. The `&&` at each line end stops the block at the first line
 that fails. Keep your icon file inside the project folder, because the container sees nothing
 outside it.
+
+If you ran the rebrand outside the container and the script warned that it could not regenerate
+`public/opengraph-image.png`, your share card (the image Slack and LinkedIn show for your link)
+is gone and `/opengraph-image.png` answers 500. Regenerate it inside the container with
+`docker compose run --rm scripthammer node scripts/generate-og-image.mjs "Your Project Name"`,
+or put your own 1200x630 image at that path.
 
 **It will refuse to run until you decide about the app icons.** A rebrand substitutes strings, and a
 logo is not a string — so if nothing replaces the mark, every browser tab and every home-screen
@@ -308,11 +315,11 @@ The SPEC-041 through SPEC-064 queue that used to sit in this file has moved to t
 Still outstanding from that queue, as SpecKit prompts:
 
 ```
-/speckit.workflow SPEC-049: Group Service Implementation - Complete 8 unimplemented methods in src/services/messaging/group-service.ts: addMembers, getMembers, removeMember, leaveGroup, transferOwnership, upgradeToGroup, renameGroup, deleteGroup. These throw "Not implemented". Effort: 2-3 days.
+/speckit.specify SPEC-049: Group Service Implementation - Complete 8 unimplemented methods in src/services/messaging/group-service.ts: addMembers, getMembers, removeMember, leaveGroup, transferOwnership, upgradeToGroup, renameGroup, deleteGroup. These throw "Not implemented". Effort: 2-3 days.
 ```
 
 ```
-/speckit.workflow SPEC-058: Payment Security RLS - Implement payment table RLS policies in Supabase: payments table user isolation, subscriptions table RLS, admin access policies. Unblocks 25 E2E tests. Effort: 1-2 days.
+/speckit.specify SPEC-058: Payment Security RLS - Implement payment table RLS policies in Supabase: payments table user isolation, subscriptions table RLS, admin access policies. Unblocks 25 E2E tests. Effort: 1-2 days.
 ```
 
 </details>
@@ -328,4 +335,14 @@ Read its "Current Open Issues" section for where things actually stand. Do not t
 
 ## License
 
-MIT. See [LICENSE](./LICENSE).
+**AGPL-3.0.** See [LICENSE](./LICENSE). Copyright 2026 Jonathan Pohlner.
+
+- **Use it, change it, host it.** If you run a changed copy as a website, the AGPL requires you to offer your visitors
+  the source of that copy. The footer's source link is how this site does it.
+- **A closed licence is possible.** If you need one for a client project, ask: the copyright holder can license the same
+  code under separate terms by written agreement.
+- **The house band is not included.** Its music, art, names and members are all rights reserved and live in a private
+  repository, so a repository made from this template carries none of them.
+- **Earlier copies keep their terms.** Versions before this change were released under the MIT licence, and the band's
+  files were offered under CC BY-SA 4.0. Copies taken under those terms stay under them.
+- **Vendored code keeps its own licence.** The game toolkit under `src/lib/cod` is MIT, as its own LICENSE says.

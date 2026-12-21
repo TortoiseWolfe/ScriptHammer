@@ -36,17 +36,19 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { getAuthenticatedUserId, UnauthorizedError } from '../_shared/auth.ts';
-import { getPayPalAccessToken } from '../_shared/paypal.ts';
+import {
+  getPayPalAccessToken,
+  paypalApiBase,
+  paypalEnv,
+} from '../_shared/paypal.ts';
 import { gateOnChainPaid } from '../_shared/payment-chain.ts';
 
 const supabaseUrl =
   Deno.env.get('SUPABASE_URL') ?? Deno.env.get('NEXT_PUBLIC_SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-// PayPal API base. Defaults to sandbox; override with PAYPAL_API_BASE for live
-// (e.g. https://api-m.paypal.com).
-const PAYPAL_API =
-  Deno.env.get('PAYPAL_API_BASE') ?? 'https://api-m.sandbox.paypal.com';
+// PayPal base URL follows the one PAYPAL_ENV setting (sandbox | live), see _shared/paypal.ts.
+const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
 
 interface RequestBody {
   payment_intent_id?: string;
@@ -196,7 +198,11 @@ serve(async (req) => {
       );
     }
 
-    return jsonResponse(req, { orderId: order.id });
+    // `env` lets the browser refuse an order made in the other mode (#1193).
+    return jsonResponse(req, {
+      orderId: order.id,
+      env: paypalEnv((n) => Deno.env.get(n)),
+    });
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       return jsonResponse(req, { error: err.message }, 401);

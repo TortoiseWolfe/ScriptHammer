@@ -59,6 +59,27 @@ export interface RigAvatar {
   speed: number;
 }
 
+/** Lens limits for the photo camera (vertical field of view, degrees). */
+export const FLY_FOV_MIN = 20;
+export const FLY_FOV_MAX = 100;
+/** The first-person lens Walk uses; fly and a held pose give it back on release. */
+export const WALK_FOV = 72;
+
+/** Where a held camera sits, and what to hand back when the hold ends. */
+interface HeldPose {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Everything fly mode must give back when it ends. */
+interface FlyReturn {
+  yaw: number;
+  pitch: number;
+  fov: number;
+  hold: HeldPose | null;
+}
+
 export interface RigWaypoint {
   pos: [number, number, number];
   look: [number, number, number];
@@ -88,6 +109,10 @@ export interface RigOptions {
   panMaxX?: number;
   panMinZ?: number;
   panMaxZ?: number;
+  // Fly camera (photo tool): metres per second.
+  flySpeed?: number;
+  flyFast?: number;
+  flyFine?: number;
 }
 
 type RigDom = EventTarget & {
@@ -155,6 +180,23 @@ export class Rig {
     | null;
   onModeInternal: ((m: RigMode) => void) | null;
 
+  // ---- fly camera (photo tool) ------------------------------------------
+  // A free camera that lives INSIDE walk mode: no gravity, no collision, no
+  // EmbodiedController step. While it is on, walkMove is never called, so the
+  // controller (and the bike) stay exactly where they were and leaving fly puts
+  // the player back on that spot. Walk and ride code paths do not know it exists.
+  /** True while the free-fly photo camera is driving the view. */
+  fly: boolean;
+  /** Camera lens (vertical fov, degrees) while fly or a held pose owns it. */
+  viewFov: number;
+  /** The lens Walk goes back to when fly / hold ends. */
+  walkFov: number;
+  private _flyReturn: FlyReturn | null;
+  /** A camera parked at an exact pose (`?pose=` spawn): no gravity until a move key. */
+  hold: HeldPose | null;
+  /** Called on the first move key while a pose is held; the owner turns walk physics on. */
+  onHoldRelease: ((pos: HeldPose, rig: Rig) => void) | null;
+
   _bound: boolean;
   _lx?: number;
   _ly?: number;
@@ -195,6 +237,9 @@ export class Rig {
         panMaxX: 100000,
         panMinZ: -100000,
         panMaxZ: 100000,
+        flySpeed: 80,
+        flyFast: 400,
+        flyFine: 6,
       },
       opts || {}
     );
@@ -250,6 +295,13 @@ export class Rig {
     this.walkMove = null; // walk-mode embodied delegate (EmbodiedController)
     this.onCaption = null;
     this.onModeInternal = null;
+
+    this.fly = false;
+    this.viewFov = WALK_FOV;
+    this.walkFov = WALK_FOV;
+    this._flyReturn = null;
+    this.hold = null;
+    this.onHoldRelease = null;
 
     this._bound = false;
 
@@ -401,12 +453,15 @@ export class Rig {
     this._ly = e.clientY;
     if (this.mode === 'walk') {
       // pointer-lock look when available; click-drag look as the iframe fallback
+      // The photo camera may look almost straight down or up; walking keeps its tighter range.
+      const lo = this.fly ? -1.5 : -1.2;
+      const hi = this.fly ? 1.5 : 1.0;
       if (this.locked) {
         this.yaw -= mx * this.o.mouseSens;
-        this.pitch = clamp(this.pitch - my * this.o.mouseSens, -1.2, 1.0);
+        this.pitch = clamp(this.pitch - my * this.o.mouseSens, lo, hi);
       } else if (this.dragging && this._dragArmed) {
         this.yaw -= mx * this.o.dragSens;
-        this.pitch = clamp(this.pitch - my * this.o.dragSens, -1.2, 1.0);
+        this.pitch = clamp(this.pitch - my * this.o.dragSens, lo, hi);
       }
     } else if (
       this.dragging &&
@@ -419,6 +474,13 @@ export class Rig {
   }
   _wheel(e: WheelEvent): void {
     if (!this.inputEnabled) return;
+    if (this.fly) {
+      // Photo camera: the wheel is the lens, not a zoom of the orbit radius.
+      e.preventDefault();
+      this.idle = 0;
+      this.zoomFov(e.deltaY > 0 ? 1 : -1);
+      return;
+    }
     if (this.mode !== 'orbit' && this.mode !== 'follow') return;
     e.preventDefault();
     this.idle = 0;
@@ -450,7 +512,10 @@ export class Rig {
       // the glide's target radius gets clobbered by the camera's distance.
       this._syncOrbitFromCam(this.tFocus !== null);
     }
-    if (m === 'walk') {
+    if (m !== 'walk' && this.fly) this.exitFly();
+    // A held pose owns the look it was opened with; the orbit camera we are arriving
+    // from knows nothing about it.
+    if (m === 'walk' && !this.hold) {
       this.yaw = this._camYaw();
       this.pitch = clamp(this._camPitch(), -1.0, 0.4);
     }
@@ -583,7 +648,156 @@ export class Rig {
       );
   }
 
+  // ---- fly camera -----------------------------------------------------
+  /** Lens change from the wheel: one notch is a few percent, clamped to the photo range. */
+  zoomFov(dir: 1 | -1): void {
+    this.viewFov = clamp(
+      this.viewFov * (dir > 0 ? 1.06 : 1 / 1.06),
+      FLY_FOV_MIN,
+      FLY_FOV_MAX
+    );
+  }
+
+  /** Set the lens outright (a `?pose=` spawn), inside the photo range. */
+  setViewFov(fov: number): void {
+    this.viewFov = clamp(fov, FLY_FOV_MIN, FLY_FOV_MAX);
+  }
+
+  /**
+   * Take off from wherever the walking camera is. Only meaningful in walk mode; the owner
+   * decides whether the player is allowed to (not while riding). Remembers the look, the
+   * lens and any held pose so exitFly() can put every one of them back.
+   */
+  enterFly(): boolean {
+    if (this.fly || this.mode !== 'walk') return false;
+    this._flyReturn = {
+      yaw: this.yaw,
+      pitch: this.pitch,
+      fov: this.cam.fov,
+      hold: this.hold ? { ...this.hold } : null,
+    };
+    this.fly = true;
+    // Fly starts from the camera as it is: a held pose holds nothing now.
+    if (!this.hold) this.viewFov = this.cam.fov;
+    this.keys = {};
+    this.vkeys = {};
+    return true;
+  }
+
+  /** Land: the view, lens and held pose go back to what they were at takeoff. */
+  exitFly(): void {
+    if (!this.fly) return;
+    const r = this._flyReturn;
+    this.fly = false;
+    this._flyReturn = null;
+    this.keys = {};
+    this.vkeys = {};
+    if (r) {
+      this.yaw = r.yaw;
+      this.pitch = r.pitch;
+      this.hold = r.hold;
+      if (r.hold) {
+        this.viewFov = r.fov;
+      } else {
+        this._restoreWalkLens();
+      }
+    } else {
+      this._restoreWalkLens();
+    }
+  }
+
+  toggleFly(): boolean {
+    if (this.fly) {
+      this.exitFly();
+      return false;
+    }
+    return this.enterFly();
+  }
+
+  private _restoreWalkLens(): void {
+    this.viewFov = this.walkFov;
+    if (this.cam.fov !== this.walkFov) {
+      this.cam.fov = this.walkFov;
+      this.cam.updateProjectionMatrix();
+    }
+  }
+
+  private _applyViewFov(): void {
+    if (this.cam.fov !== this.viewFov) {
+      this.cam.fov = this.viewFov;
+      this.cam.updateProjectionMatrix();
+    }
+  }
+
+  /** Park the camera at an exact pose with gravity off until the first move key. */
+  holdAt(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    fov: number
+  ): void {
+    this.hold = { x, y, z };
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.setViewFov(fov);
+    this.cam.position.set(x, y, z);
+    this.cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    this._applyViewFov();
+  }
+
+  _flyCam(dt: number): void {
+    const o = this.o;
+    const cy = Math.cos(this.yaw);
+    const sy = Math.sin(this.yaw);
+    const cp = Math.cos(this.pitch);
+    const sp = Math.sin(this.pitch);
+    // Forward is the true view direction (W climbs when you look up); right stays level.
+    const fx = -sy * cp;
+    const fy = sp;
+    const fz = -cy * cp;
+    const rx = cy;
+    const rz = -sy;
+    const f = (this.down('KeyW') ? 1 : 0) - (this.down('KeyS') ? 1 : 0);
+    const r = (this.down('KeyD') ? 1 : 0) - (this.down('KeyA') ? 1 : 0);
+    const u = (this.down('Space') ? 1 : 0) - (this.down('KeyC') ? 1 : 0);
+    let speed = o.flySpeed;
+    if (this.down('ShiftLeft') || this.down('ShiftRight')) speed = o.flyFast;
+    // Q is the slow framing move; it wins over Shift so a held pair never surprises.
+    if (this.down('KeyQ')) speed = o.flyFine;
+    const step = speed * dt;
+    this.cam.position.x += (fx * f + rx * r) * step;
+    this.cam.position.y += (fy * f + u) * step;
+    this.cam.position.z += (fz * f + rz * r) * step;
+    this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this._applyViewFov();
+  }
+
   _walk(dt: number): void {
+    if (this.fly) {
+      this._flyCam(dt);
+      return;
+    }
+    if (this.hold) {
+      const h = this.hold;
+      const move =
+        this.down('KeyW') ||
+        this.down('KeyA') ||
+        this.down('KeyS') ||
+        this.down('KeyD') ||
+        this.down('Space');
+      if (!move) {
+        this.cam.position.set(h.x, h.y, h.z);
+        this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        this._applyViewFov();
+        return;
+      }
+      // First move key: gravity and walking take over from exactly here, at the walk lens.
+      this.hold = null;
+      this._restoreWalkLens();
+      this.onHoldRelease?.(h, this);
+    }
     // Embodied delegate (EmbodiedController) owns feet + stance when injected;
     // the Rig still owns look. A null return (meshes still loading) falls back to
     // the legacy kinematic glide so Walk is never dead.

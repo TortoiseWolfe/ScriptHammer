@@ -65,6 +65,8 @@ export interface UsePaymentButtonReturn {
   selectedProvider: PaymentProvider | null;
   isProcessing: boolean;
   error: Error | null;
+  /** Set when PayPal is still processing a capture (#1349): a status, not an error. */
+  pendingNotice: string | null;
   queuedCount: number;
   hasConsent: boolean;
   /** False until the underlying consent hook has read localStorage. */
@@ -114,10 +116,19 @@ export function usePaymentButton(
     useState<PaymentProvider | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // A PayPal capture PayPal is still holding (#1349): not a failure, so not `error`.
+  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [queuedCount, setQueuedCount] = useState(0);
   // The PayPal SDK's onApprove only hands us order data, so we stash the
   // intent id created in createOrder to report it back via onSuccess.
   const pendingIntentId = useRef<string | null>(null);
+  // Set once PayPal answers a capture as PENDING (#1349). Read by the two ways to start another
+  // payment on this page, because both begin with newIntent() and no parent: a brand-new purchase
+  // whose retry chain does not include the held one, so the server's paid gate would not see it.
+  // A ref, not the notice state, so a click in the same tick as the approval is already refused,
+  // and nothing on the page clears it. A reload does clear it, and a new purchase after one is a
+  // new chain the server gate does not see, the same limit #1342 accepts for a paid purchase.
+  const captureHeld = useRef(false);
 
   const { hasConsent, ready: consentReady } = usePaymentConsent();
 
@@ -187,6 +198,9 @@ export function usePaymentButton(
   // configured Price. (PayPal does NOT go through here — its approval
   // happens in the SDK Buttons popup, see mountPayPalButtons.)
   const initiatePayment = async () => {
+    // A PayPal capture is still being held: the notice already says so. Starting a card payment
+    // now is the second charge #1349 is about.
+    if (captureHeld.current) return;
     if (!selectedProvider) {
       setError(new Error('Please select a payment provider'));
       return;
@@ -305,6 +319,11 @@ export function usePaymentButton(
     try {
       await renderPayPalButtons(containerId, {
         createOrder: async () => {
+          if (captureHeld.current) {
+            throw new Error(
+              'Your PayPal payment is still processing. Please wait for it before paying another way.'
+            );
+          }
           const intent = await newIntent();
           // Stash for onApprove's success callback (SDK only hands us order data).
           pendingIntentId.current = intent.id;
@@ -315,7 +334,17 @@ export function usePaymentButton(
           try {
             const orderId = data?.orderID;
             if (!orderId) throw new Error('PayPal approval missing orderID');
+            setPendingNotice(null);
             const result = await approvePayPalOrder(orderId);
+            if (result.pending) {
+              captureHeld.current = true;
+              // Processing, not failed: say so, and fire neither onSuccess nor onError, whose
+              // callers would treat it as a payment or as a prompt to try another way.
+              setPendingNotice(
+                result.error ?? 'Your PayPal payment is still processing.'
+              );
+              return;
+            }
             if (!result.success) {
               throw new Error(result.error || 'PayPal capture failed');
             }
@@ -341,12 +370,17 @@ export function usePaymentButton(
     }
   };
 
-  const clearError = () => setError(null);
+  // Clears the error only. The processing notice stays: it is not an error the buyer can dismiss,
+  // it is the reason the pay buttons are off (#1349).
+  const clearError = () => {
+    setError(null);
+  };
 
   return {
     selectedProvider,
     isProcessing,
     error,
+    pendingNotice,
     queuedCount,
     hasConsent,
     consentReady,
