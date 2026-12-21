@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import errorHandler, {
   AppError,
   ErrorSeverity,
@@ -85,7 +86,7 @@ class ErrorBoundary extends Component<Props, State> {
     }
   }
 
-  override componentDidUpdate(prevProps: Props): void {
+  override componentDidUpdate(prevProps: Props, prevState: State): void {
     const { resetKeys, resetOnPropsChange } = this.props;
     const { hasError } = this.state;
 
@@ -98,8 +99,11 @@ class ErrorBoundary extends Component<Props, State> {
       this.resetError();
     }
 
-    // Reset when resetKeys change
+    // Reset when resetKeys change. Only an error that was already showing: when
+    // the change itself brought the error, clearing it would render the broken
+    // child again and report it twice (#1608).
     if (
+      prevState.hasError &&
       resetKeys &&
       prevProps.resetKeys &&
       this.hasResetKeyChanged(prevProps.resetKeys, resetKeys)
@@ -303,6 +307,20 @@ class ErrorBoundary extends Component<Props, State> {
     // No error, render children normally
     return children;
   }
+}
+
+/**
+ * The page-level boundary for the root layout. The layout stays mounted across
+ * client-side navigations, so without a reset one crashed page left the error
+ * card on every page after it (#1608).
+ */
+export function RouteErrorBoundary({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <ErrorBoundary level="page" resetKeys={[pathname ?? '']}>
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 export default ErrorBoundary;

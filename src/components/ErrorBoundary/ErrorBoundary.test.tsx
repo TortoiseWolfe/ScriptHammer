@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import ErrorBoundary, { useErrorHandler } from './ErrorBoundary';
+import ErrorBoundary, {
+  RouteErrorBoundary,
+  useErrorHandler,
+} from './ErrorBoundary';
 import { ErrorSeverity } from '@/utils/error-handler';
 
 // vi.hoisted: the vi.mock factory is hoisted above this file's consts, so a plain
@@ -12,6 +15,9 @@ vi.mock('@/utils/error-handler', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/error-handler')>();
   return { ...actual, default: { handle } };
 });
+
+const { route } = vi.hoisted(() => ({ route: { pathname: '/a' } }));
+vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 
 /** A child that throws on demand. */
 const Boom = ({ when = true }: { when?: boolean }) => {
@@ -281,5 +287,44 @@ describe('useErrorHandler', () => {
       </ErrorBoundary>
     );
     expect(handle.mock.calls[0][0].message).toBe('from a promise');
+  });
+});
+
+// #1608: the root layout outlives a client-side navigation, so its boundary does too.
+describe('RouteErrorBoundary', () => {
+  const page = (pathname: string, broken: boolean) => {
+    route.pathname = pathname;
+    return (
+      <RouteErrorBoundary>
+        <Boom when={broken} />
+      </RouteErrorBoundary>
+    );
+  };
+
+  it('renders the next page after one has crashed', () => {
+    const { rerender } = render(page('/a', true));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    rerender(page('/b', false));
+
+    expect(screen.getByText('all fine')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the card while the address is unchanged', () => {
+    const { rerender } = render(page('/a', true));
+
+    rerender(page('/a', false));
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('shows and reports a crash on the page being opened, once', () => {
+    const { rerender } = render(page('/a', false));
+
+    rerender(page('/b', true));
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(handle).toHaveBeenCalledTimes(1);
   });
 });
