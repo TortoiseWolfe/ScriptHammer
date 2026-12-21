@@ -144,3 +144,57 @@ describe('SupabaseMessagingProvider C3 refusal preflight (#505)', () => {
     }
   );
 });
+
+describe('realtime subscribe (#1253)', () => {
+  function channelStub() {
+    let report: (status: string) => void = () => {};
+    const channel = {
+      on: vi.fn(),
+      subscribe: vi.fn((callback: (status: string) => void) => {
+        report = callback;
+        return channel;
+      }),
+      unsubscribe: vi.fn(),
+    };
+    channel.on.mockReturnValue(channel);
+    const client = {
+      channel: vi.fn(() => channel),
+      removeChannel: vi.fn(),
+    } as unknown as SupabaseClient<Database>;
+    return { client, channel, report: (status: string) => report(status) };
+  }
+
+  const ctx = { userId: USER_A, accessToken: 'token' };
+
+  it('narrows the channel to the rows asked for', () => {
+    const { client, channel } = channelStub();
+    new SupabaseMessagingProvider(client).realtime.subscribe(
+      ctx,
+      {
+        table: 'messages',
+        channelKey: 'k',
+        filter: { column: 'conversation_id', value: 'conv-1' },
+      },
+      vi.fn()
+    );
+    expect(channel.on.mock.calls[0][1]).toEqual({
+      event: '*',
+      schema: 'public',
+      table: 'messages',
+      filter: 'conversation_id=eq.conv-1',
+    });
+  });
+
+  it('reports connected only while the channel is joined', () => {
+    const { client, report } = channelStub();
+    const onStatus = vi.fn();
+    new SupabaseMessagingProvider(client).realtime.subscribe(
+      ctx,
+      { table: 'messages', channelKey: 'k', onStatus },
+      vi.fn()
+    );
+    report('SUBSCRIBED');
+    report('CHANNEL_ERROR');
+    expect(onStatus.mock.calls).toEqual([[true], [false]]);
+  });
+});

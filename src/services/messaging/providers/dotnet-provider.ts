@@ -74,12 +74,14 @@ class DotnetRealtimeProvider implements MessagingRealtimeProvider {
 
   subscribe(
     _ctx: AuthContext,
-    _opts: SubscribeOptions,
+    opts: SubscribeOptions,
     onChange: (e: ChangeEvent) => void
   ): Subscription {
     const timer = setInterval(() => {
       onChange({ eventType: 'INSERT', new: null, old: null });
     }, this.pollMs);
+    // The tick is the delivery here, so a consumer's fallback can slow down.
+    opts.onStatus?.(true);
     return { unsubscribe: () => clearInterval(timer) };
   }
 }
