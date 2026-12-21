@@ -2824,6 +2824,9 @@ GRANT EXECUTE ON FUNCTION admin_overview(TIMESTAMPTZ, TIMESTAMPTZ) TO authentica
 -- database this file provisions, including ones that already ran the old line.
 REVOKE ALL ON payment_intents FROM anon, authenticated;
 GRANT SELECT ON payment_intents TO authenticated;
+-- anon keeps SELECT, which it held before the revoke above: RLS shows it no rows. Without
+-- the privilege a signed-out read is "permission denied" instead of an empty result.
+GRANT SELECT ON payment_intents TO anon;
 -- #897: the GRANT above describes the INTENT, never the effective state. Supabase's
 -- platform defaults hand `anon` and `authenticated` ALL privileges on every table in
 -- `public`, granted by the platform rather than by this file, so a narrower GRANT here
@@ -2926,6 +2929,9 @@ GRANT UPDATE (status, canceled_at, cancellation_reason) ON subscriptions TO auth
 -- database this file provisions, including ones that already ran the old line.
 REVOKE ALL ON payment_provider_config FROM anon, authenticated;
 GRANT SELECT ON payment_provider_config TO authenticated;
+-- anon keeps SELECT for the same reason as payment_intents above; the policy is
+-- TO authenticated, so it still reads no rows (#1039).
+GRANT SELECT ON payment_provider_config TO anon;
 -- ============================================================================
 -- user_profiles: COLUMN-SCOPED privileges 
 -- ============================================================================
