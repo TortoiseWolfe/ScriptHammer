@@ -330,6 +330,7 @@ STRIPE_WEBHOOK_SECRET=whsec_xxxxx
 5. Event types:
    - `PAYMENT.CAPTURE.COMPLETED`
    - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
+   - `PAYMENT.CAPTURE.DECLINED` and `PAYMENT.CAPTURE.REVERSED` (the same release for a declined or reversed capture)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`
