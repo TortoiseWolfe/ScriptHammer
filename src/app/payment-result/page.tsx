@@ -15,7 +15,10 @@ import { PaymentStatusDisplay } from '@/components/payment/PaymentStatusDisplay/
 import { OfflineRetryBanner } from '@/components/payment/OfflineRetryBanner';
 import { featureFlags } from '@/config/payment';
 import { getInternalUrl } from '@/config/project.config';
-import { getPaymentStatus } from '@/lib/payments/payment-service';
+import {
+  getPaymentIntent,
+  getPaymentStatus,
+} from '@/lib/payments/payment-service';
 import { handleStripeRedirect } from '@/lib/payments/stripe';
 import { classifyReturn, UUID_RE } from '@/lib/payments/payment-return';
 import BookingStep from '@/components/payment/BookingStep';
@@ -27,8 +30,17 @@ type ResultState =
   | { kind: 'checkout-cancelled' }
   | { kind: 'not-configured' }
   | { kind: 'loaded'; resultId: string }
-  | { kind: 'not-found'; intentId: string }
+  | { kind: 'pending'; intentId: string }
+  | { kind: 'unknown' }
   | { kind: 'error'; message: string };
+
+/**
+ * How long to wait before each further look for a result, a little over two minutes in all.
+ * The provider's webhook usually lands within seconds, so the early looks are close together.
+ */
+const POLL_DELAYS_MS = [
+  2_000, 3_000, 5_000, 10_000, 20_000, 30_000, 30_000, 30_000,
+];
 
 function PaymentResultContent() {
   const searchParams = useSearchParams();
@@ -58,7 +70,9 @@ function PaymentResultContent() {
    * Deliberately additive: this resolves in parallel and never gates the status display. A
    * failure here must not stop someone seeing that their payment succeeded.
    */
-  const paymentReturn = usePaymentReturn(sessionId);
+  // Set when the result turns up on a later look, so the order is read again too.
+  const [arrivedLate, setArrivedLate] = useState(false);
+  const paymentReturn = usePaymentReturn(sessionId, arrivedLate ? 1 : 0);
   const status = searchParams?.get('status') ?? null;
 
   const [state, setState] = useState<ResultState>({ kind: 'loading' });
@@ -139,9 +153,17 @@ function PaymentResultContent() {
 
         if (result) {
           setState({ kind: 'loaded', resultId: result.id });
-        } else {
-          setState({ kind: 'not-found', intentId: resolvedIntentId! });
+          return;
         }
+
+        // No result yet. Waiting only makes sense for a payment this account has.
+        const intent = await getPaymentIntent(resolvedIntentId!);
+        if (cancelled) return;
+        setState(
+          intent
+            ? { kind: 'pending', intentId: resolvedIntentId! }
+            : { kind: 'unknown' }
+        );
       } catch (err) {
         if (cancelled) return;
 
@@ -165,6 +187,49 @@ function PaymentResultContent() {
       cancelled = true;
     };
   }, [resolvedIntentId, noProvidersConfigured, retryCount]);
+
+  // Step 3: the provider has not reported back yet, so keep looking (#1614).
+  const waitingFor = state.kind === 'pending' ? state.intentId : null;
+  const [checkRound, setCheckRound] = useState(0);
+  const [stoppedChecking, setStoppedChecking] = useState(false);
+
+  useEffect(() => {
+    if (!waitingFor) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    setStoppedChecking(false);
+
+    const schedule = (attempt: number) => {
+      if (attempt >= POLL_DELAYS_MS.length) {
+        setStoppedChecking(true);
+        return;
+      }
+      // Someone who pressed "Check again" gets the first look at once.
+      const delay =
+        checkRound > 0 && attempt === 0 ? 0 : POLL_DELAYS_MS[attempt];
+      timer = setTimeout(async () => {
+        try {
+          const result = await getPaymentStatus(waitingFor);
+          if (cancelled) return;
+          if (result) {
+            setArrivedLate(true);
+            setState({ kind: 'loaded', resultId: result.id });
+            return;
+          }
+        } catch {
+          // A look that failed says nothing about the payment. Look again.
+        }
+        if (!cancelled) schedule(attempt + 1);
+      }, delay);
+    };
+    schedule(0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [waitingFor, checkRound]);
 
   // Feature flag gate
   if (state.kind === 'not-configured') {
@@ -319,8 +384,28 @@ function PaymentResultContent() {
     );
   }
 
+  // An id this account has no payment for: waiting would never end.
+  if (state.kind === 'unknown') {
+    return (
+      <main className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 md:py-12 lg:px-8">
+        <div className="flex flex-col items-center gap-6 text-center">
+          <OfflineRetryBanner className="max-w-lg" />
+          <div role="status" className="alert alert-warning max-w-lg">
+            <span>
+              We couldn&apos;t find that payment on this account. Check that
+              you&apos;re signed in with the account you paid from.
+            </span>
+          </div>
+          <Link href="/payment" className="sh-btn sh-btn-ghost">
+            View your payments
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   // Intent exists but no result yet (payment still processing)
-  if (state.kind === 'not-found') {
+  if (state.kind === 'pending') {
     return (
       <main className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 md:py-12 lg:px-8">
         <div className="flex flex-col items-center gap-6 text-center">
@@ -341,13 +426,31 @@ function PaymentResultContent() {
               />
             </svg>
             <span>
-              Payment is still processing. This page will update automatically
-              when the result is ready.
+              {stoppedChecking
+                ? 'No confirmation yet, and this page has stopped checking. Look at your payments before you pay again.'
+                : "Payment is still processing. This page checks again by itself. Please don't pay a second time while you wait."}
             </span>
           </div>
-          <Link href="/payment-demo" className="sh-btn sh-btn-ghost">
-            Back to Payment Demo
-          </Link>
+          <div className="flex flex-wrap justify-center gap-3">
+            {stoppedChecking && (
+              <button
+                type="button"
+                className="sh-btn sh-btn-primary"
+                onClick={() => {
+                  setStoppedChecking(false);
+                  setCheckRound((round) => round + 1);
+                }}
+              >
+                Check again
+              </button>
+            )}
+            <Link href="/payment" className="sh-btn sh-btn-ghost">
+              View your payments
+            </Link>
+            <Link href="/payment-demo" className="sh-btn sh-btn-ghost">
+              Back to Payment Demo
+            </Link>
+          </div>
         </div>
       </main>
     );

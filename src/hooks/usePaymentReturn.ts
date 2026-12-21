@@ -41,7 +41,11 @@ export type PaymentReturnState =
       product: Product | null;
     };
 
-export function usePaymentReturn(sessionId: string | null): PaymentReturnState {
+export function usePaymentReturn(
+  sessionId: string | null,
+  /** Change this to read our records again, once a late result has landed (#1614). */
+  refreshKey = 0
+): PaymentReturnState {
   const [state, setState] = useState<PaymentReturnState>(
     sessionId ? { kind: 'loading' } : { kind: 'idle' }
   );
@@ -125,7 +129,7 @@ export function usePaymentReturn(sessionId: string | null): PaymentReturnState {
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, refreshKey]);
 
   return state;
 }
