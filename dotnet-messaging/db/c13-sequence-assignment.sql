@@ -24,7 +24,7 @@
 -- safe to run against the shared Supabase database, where it is a no-op.
 
 CREATE OR REPLACE FUNCTION assign_sequence_number()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp LANGUAGE plpgsql AS $$
 DECLARE next_seq BIGINT;
 BEGIN
   -- #244: serialize sequence assignment PER CONVERSATION. The plain MAX+1 below

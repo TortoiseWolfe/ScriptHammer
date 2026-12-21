@@ -932,13 +932,15 @@ describe.skipIf(!hasRlsTestEnvironment())(
         TEST_USERS.userA.password
       );
       // Try to update all rows
-      const { data } = await clientA
+      const { data, error } = await clientA
         .from('payment_provider_config')
         .update({ enabled: false })
         .neq('id', '00000000-0000-0000-0000-000000000000')
         .select();
 
-      expect(data).toHaveLength(0);
+      // Refused for lack of the privilege itself (#1249), before RLS is asked.
+      expect(error?.code).toBe('42501');
+      expect(data).toBeNull();
     });
 
     it('anon user cannot read provider config', async () => {
