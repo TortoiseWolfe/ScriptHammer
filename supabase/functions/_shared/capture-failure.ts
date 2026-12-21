@@ -8,10 +8,31 @@
  *
  * TWO RESOURCE SHAPES. DENIED and DECLINED carry the CAPTURE: `resource.id` is the capture and
  * `supplementary_data.related_ids.order_id` its order. REVERSED carries a REFUND: `resource.id`
- * is the refund, and the capture it reverses is the `up` link.
+ * is the refund, and the capture it reverses is the `up` link. A refund names no order, and the
+ * row capture-paypal-order keeps is keyed by order id, so PayPal is asked which order it was.
  */
 
+import { getPayPalAccessToken, type EnvReader } from './paypal.ts';
 import { isOurIntentRef, type WebhookHandlerResult } from './webhook-types.ts';
+
+/** The order a capture belongs to, asked of PayPal. Throws so the event is retried. */
+export async function fetchCaptureOrderId(
+  apiBase: string,
+  readEnv: EnvReader,
+  captureId: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<string | undefined> {
+  const token = await getPayPalAccessToken(apiBase, readEnv, fetchImpl);
+  const res = await fetchImpl(
+    `${apiBase}/v2/payments/captures/${encodeURIComponent(captureId)}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!res.ok) {
+    throw new Error(`PayPal capture lookup failed (${res.status})`);
+  }
+  const capture = await res.json();
+  return capture?.supplementary_data?.related_ids?.order_id;
+}
 
 const OUTCOMES: Record<string, { code: string; message: string }> = {
   'PAYMENT.CAPTURE.DENIED': {
@@ -38,7 +59,8 @@ function reversedCaptureId(resource: any): string | undefined {
 
 export async function settleFailedCapture(
   supabase: any,
-  event: any
+  event: any,
+  orderOfCapture: (captureId: string) => Promise<string | undefined>
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   const reversal = event.event_type === 'PAYMENT.CAPTURE.REVERSED';
@@ -59,11 +81,16 @@ export async function settleFailedCapture(
   if (intentError) throw intentError;
   if (!intent) return { handled: false };
 
-  const orderId: string | undefined =
-    resource.supplementary_data?.related_ids?.order_id;
+  // A reversal that carries the capture itself, not a refund, names it in `resource.id`.
   const captureId: string | undefined = reversal
-    ? reversedCaptureId(resource)
+    ? (reversedCaptureId(resource) ??
+      (event.resource_type === 'capture' ? resource.id : undefined))
     : resource.id;
+  let orderId: string | undefined =
+    resource.supplementary_data?.related_ids?.order_id;
+  if (reversal && !orderId && captureId) {
+    orderId = await orderOfCapture(captureId);
+  }
   /** Every id this payment may be recorded under: its order and its capture. */
   const ownIds = [orderId, captureId].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
@@ -114,8 +141,9 @@ export async function settleFailedCapture(
   // NO ROW MATCHED, AND THE EVENT NAMES NO ORDER (#1567). The row capture-paypal-order keeps is
   // keyed by order id, so the event cannot be matched to it and the buyer would stay blocked. The
   // held row is found by the same pair chainHasPending blocks on. A named order that matches no
-  // row is some other attempt, so that one releases nothing.
-  if (!orderId) {
+  // row is some other attempt, so that one releases nothing. Never for a reversal: it takes back
+  // money that already moved, so a payment still held is a different one.
+  if (!reversal && !orderId) {
     const { data: held, error: heldError } = await supabase
       .from('payment_results')
       .select('id')

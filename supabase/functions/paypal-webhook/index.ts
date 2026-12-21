@@ -4,7 +4,10 @@
  */
 
 import { advanceOrderAndNotify } from '../_shared/advance-order.ts';
-import { settleFailedCapture } from '../_shared/capture-failure.ts';
+import {
+  fetchCaptureOrderId,
+  settleFailedCapture,
+} from '../_shared/capture-failure.ts';
 import { paypalApiBase } from '../_shared/paypal.ts';
 import { assertSameCharge, retryable } from '../_shared/second-charge.ts';
 import {
@@ -130,7 +133,19 @@ serve(async (req) => {
         case 'PAYMENT.CAPTURE.DENIED':
         case 'PAYMENT.CAPTURE.DECLINED':
         case 'PAYMENT.CAPTURE.REVERSED':
-          processResult = await settleFailedCapture(supabase, event);
+          processResult = await settleFailedCapture(
+            supabase,
+            event,
+            (captureId) =>
+              fetchCaptureOrderId(
+                PAYPAL_API,
+                (name) =>
+                  name === 'PAYPAL_CLIENT_ID'
+                    ? paypalClientId
+                    : Deno.env.get(name),
+                captureId
+              )
+          );
           break;
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':

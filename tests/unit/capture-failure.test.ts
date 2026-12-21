@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { settleFailedCapture } from '../../supabase/functions/_shared/capture-failure';
+import {
+  fetchCaptureOrderId,
+  settleFailedCapture,
+} from '../../supabase/functions/_shared/capture-failure';
 
 /**
  * PayPal's failed and reversed captures (#1349, #1567, #1569). The stub applies every filter the
@@ -89,6 +92,17 @@ const reversalEvent = () => ({
   },
 });
 
+/** PayPal's answer to "which order was this capture?" */
+const paypalSaysOrder1 = async () => 'ORDER1';
+
+const settle = (
+  results: Row[],
+  event: unknown,
+  orderOfCapture: (
+    captureId: string
+  ) => Promise<string | undefined> = paypalSaysOrder1
+) => settleFailedCapture(stub(results), event, orderOfCapture);
+
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
@@ -98,10 +112,7 @@ describe('settleFailedCapture', () => {
     ['PAYMENT.CAPTURE.DECLINED', 'capture_declined'],
   ])('%s fails the held row of the order it names', async (type, code) => {
     const results = [held()];
-    const out = await settleFailedCapture(
-      stub(results),
-      captureEvent(type, 'ORDER1')
-    );
+    const out = await settle(results, captureEvent(type, 'ORDER1'));
     expect(out).toMatchObject({ handled: true, related_payment_id: 'row-1' });
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ status: 'failed', error_code: code });
@@ -109,20 +120,14 @@ describe('settleFailedCapture', () => {
 
   it('releases the held row when the event matches neither id (#1567)', async () => {
     const results = [held()];
-    await settleFailedCapture(
-      stub(results),
-      captureEvent('PAYMENT.CAPTURE.DENIED')
-    );
+    await settle(results, captureEvent('PAYMENT.CAPTURE.DENIED'));
     expect(results).toHaveLength(1);
     expect(results[0].status).toBe('failed');
   });
 
   it('leaves an unheld pending row alone (a new, uncaptured order)', async () => {
     const results = [held({ verification_method: null })];
-    await settleFailedCapture(
-      stub(results),
-      captureEvent('PAYMENT.CAPTURE.DENIED')
-    );
+    await settle(results, captureEvent('PAYMENT.CAPTURE.DENIED'));
     expect(results[0].status).toBe('pending');
     expect(results[1]).toMatchObject({
       status: 'failed',
@@ -132,45 +137,107 @@ describe('settleFailedCapture', () => {
 
   it('does not release the held row for an event naming another order', async () => {
     const results = [held()];
-    await settleFailedCapture(
-      stub(results),
-      captureEvent('PAYMENT.CAPTURE.DENIED', 'ORDER2')
-    );
+    await settle(results, captureEvent('PAYMENT.CAPTURE.DENIED', 'ORDER2'));
     expect(results[0].status).toBe('pending');
   });
 
   it('throws, and settles nothing, when two held rows could be meant', async () => {
     const results = [held(), held({ id: 'row-2', transaction_id: 'ORDER2' })];
     await expect(
-      settleFailedCapture(stub(results), captureEvent('PAYMENT.CAPTURE.DENIED'))
+      settle(results, captureEvent('PAYMENT.CAPTURE.DENIED'))
     ).rejects.toThrow(/held PayPal payments/);
     expect(results.map((r) => r.status)).toEqual(['pending', 'pending']);
   });
 
-  it('a reversal finds the row by its capture id, not the refund id', async () => {
+  it('a reversal finds the fallback row by its capture id', async () => {
     const results = [held({ transaction_id: 'CAP1' })];
-    await settleFailedCapture(stub(results), reversalEvent());
+    await settle(results, reversalEvent());
     expect(results[0]).toMatchObject({
       status: 'failed',
       error_code: 'capture_reversed',
     });
   });
 
-  it('a reversal of a succeeded payment changes nothing and adds no row', async () => {
-    const results = [held({ status: 'succeeded' })];
-    const out = await settleFailedCapture(stub(results), reversalEvent());
-    expect(out).toMatchObject({ handled: false });
-    expect(results).toHaveLength(1);
-    expect(results[0].status).toBe('succeeded');
+  it('a reversal finds the checkout row through the order PayPal names', async () => {
+    const results = [held()];
+    const lookup = vi.fn(paypalSaysOrder1);
+    await settle(results, reversalEvent(), lookup);
+    expect(lookup).toHaveBeenCalledWith('CAP1');
+    expect(results[0]).toMatchObject({
+      status: 'failed',
+      error_code: 'capture_reversed',
+    });
+  });
+
+  it('a reversal of a succeeded payment leaves it, and any other held one', async () => {
+    const results = [
+      held({ status: 'succeeded' }),
+      held({ id: 'row-2', transaction_id: 'ORDER2' }),
+    ];
+    await settle(results, reversalEvent());
+    expect(results.map((r) => r.status)).toEqual(['succeeded', 'pending']);
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it('a reversal PayPal cannot place releases nothing and adds no row', async () => {
+    const results = [held()];
+    const out = await settle(results, reversalEvent(), async () => undefined);
+    expect(out).toMatchObject({ reason: 'no_payment_for_reversal' });
+    expect(results).toHaveLength(1);
+    expect(results[0].status).toBe('pending');
+  });
+
+  it('a failed lookup throws, so the event is retried', async () => {
+    const results = [held()];
+    await expect(
+      settle(results, reversalEvent(), async () => {
+        throw new Error('PayPal capture lookup failed (503)');
+      })
+    ).rejects.toThrow(/503/);
+    expect(results[0].status).toBe('pending');
   });
 
   it('ignores a reference that was never ours', async () => {
     const results = [held()];
     const event = captureEvent('PAYMENT.CAPTURE.DENIED', 'ORDER1');
     event.resource.custom_id = 'INV2-ABCD';
-    const out = await settleFailedCapture(stub(results), event);
+    const out = await settle(results, event);
     expect(out).toMatchObject({ handled: false, reason: 'not_our_intent' });
     expect(results[0].status).toBe('pending');
+  });
+});
+
+describe('fetchCaptureOrderId', () => {
+  const env = () => 'x';
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status });
+
+  it('reads the order id off the capture', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(reply({ access_token: 't' }))
+      .mockResolvedValueOnce(
+        reply({ supplementary_data: { related_ids: { order_id: 'ORDER1' } } })
+      );
+    const order = await fetchCaptureOrderId(
+      'https://pp',
+      env,
+      'CAP1',
+      fetchImpl
+    );
+    expect(order).toBe('ORDER1');
+    expect(fetchImpl.mock.calls[1][0]).toBe(
+      'https://pp/v2/payments/captures/CAP1'
+    );
+  });
+
+  it('throws when PayPal refuses the lookup', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(reply({ access_token: 't' }))
+      .mockResolvedValueOnce(reply({}, 500));
+    await expect(
+      fetchCaptureOrderId('https://pp', env, 'CAP1', fetchImpl)
+    ).rejects.toThrow(/500/);
   });
 });
