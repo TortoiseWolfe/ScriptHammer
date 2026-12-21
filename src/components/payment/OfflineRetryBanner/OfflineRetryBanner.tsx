@@ -14,44 +14,20 @@
 
 import React from 'react';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
+import { usePaymentQueueQuery } from '@/hooks/usePaymentQueueQuery';
 import { paymentQueue } from '@/lib/offline-queue/payment-adapter';
 
 export interface OfflineRetryBannerProps {
-  /** Override the default polling interval for the queue count (ms). */
-  pollIntervalMs?: number;
   className?: string;
 }
 
-const DEFAULT_POLL_MS = 5_000;
+const countQueued = () => paymentQueue.getCount();
 
 export const OfflineRetryBanner: React.FC<OfflineRetryBannerProps> = ({
-  pollIntervalMs = DEFAULT_POLL_MS,
   className = '',
 }) => {
   const { isOffline } = useOfflineStatus();
-  const [queuedCount, setQueuedCount] = React.useState<number>(0);
-
-  // Poll the queue count rather than subscribing — the queue API is Dexie
-  // and doesn't expose a change emitter, and the count is small + cheap.
-  React.useEffect(() => {
-    let cancelled = false;
-
-    async function refresh() {
-      try {
-        const count = await paymentQueue.getCount();
-        if (!cancelled) setQueuedCount(count);
-      } catch {
-        // Queue read failure is non-critical — banner just stays at 0.
-      }
-    }
-
-    refresh();
-    const id = window.setInterval(refresh, pollIntervalMs);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [pollIntervalMs]);
+  const queuedCount = usePaymentQueueQuery(countQueued, 0);
 
   // Render nothing if there's nothing useful to say. The banner is meant
   // to be silent when the user is online and the queue is empty — which
