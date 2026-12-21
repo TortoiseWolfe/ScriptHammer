@@ -127,11 +127,7 @@ serve(async (req) => {
           processResult = await handlePaymentCompleted(supabase, event);
           break;
         case 'PAYMENT.CAPTURE.DENIED':
-          processResult = await handlePaymentDenied(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handlePaymentDenied(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':
@@ -142,7 +138,10 @@ serve(async (req) => {
           processResult = await handleSubscriptionCancelled(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED':
-          processResult = await handleSubscriptionPaymentFailed(supabase, event);
+          processResult = await handleSubscriptionPaymentFailed(
+            supabase,
+            event
+          );
           break;
         default:
           processResult = { handled: false };
@@ -422,8 +421,7 @@ async function handlePaymentCompleted(
  */
 async function handlePaymentDenied(
   supabase: any,
-  event: any,
-  _webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   // Same intent resolution as handlePaymentCompleted
