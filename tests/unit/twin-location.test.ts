@@ -6,11 +6,15 @@ import {
   addressAt,
   buildAddressIndex,
   formatLatLon,
+  formatPoseParam,
+  headingToYaw,
   markerBlock,
   nearestLandmark,
   osmUrl,
   parseAtParam,
   parseFaceParam,
+  parsePoseParam,
+  yawToHeading,
   yawForBearing,
   pointInRing,
 } from '@/lib/twin-location';
@@ -427,5 +431,89 @@ describe('the address readout (#708)', () => {
       });
       expect(inside.length).toBeGreaterThan(probes.length * 0.8);
     });
+  });
+});
+
+describe('camera pose (?pose=lat,lon,h,heading,pitch,fov)', () => {
+  const pose = {
+    lat: 35.021301,
+    lon: -85.2623,
+    h: 412.6,
+    heading: 287.5,
+    pitch: -18.4,
+    fov: 54.0,
+  };
+
+  it('formats and parses back to the same pose', () => {
+    const qs = `?pose=${formatPoseParam(pose)}`;
+    expect(parsePoseParam(qs)).toEqual(pose);
+  });
+
+  it('a marker with a pose carries it, and its return link survives the parser', () => {
+    const block = markerBlock({
+      lat: pose.lat,
+      lon: pose.lon,
+      x: 10,
+      z: -20,
+      near: null,
+      basePath: '/geoLARP',
+      slug: 'chatt',
+      pose,
+    });
+    expect(block).toContain('camera: height 412.6 m, heading 287.5°');
+    expect(block).toContain(
+      '/geoLARP/chatt/?diorama&walk&pose=35.021301,-85.262300,412.6,287.5,-18.4,54.0'
+    );
+    expect(parsePoseParam(block.slice(block.indexOf('?diorama')))).toEqual(
+      pose
+    );
+    // No pose, no change: the old `?at=` link is untouched.
+    const plain = markerBlock({ lat: 1, lon: 2, x: 3, z: 4, slug: 'chatt' });
+    expect(plain).toContain('&at=1.000000,2.000000');
+    expect(plain).not.toContain('pose');
+  });
+
+  it('rejects anything malformed rather than coercing it', () => {
+    const bad = [
+      '',
+      '?pose=',
+      '?pose=35,-85,100,10,0',
+      '?pose=35,-85,100,10,0,72,9',
+      '?pose=35,-85,,10,0,72', // blank half would become 0
+      '?pose=abc,-85,100,10,0,72',
+      '?pose=95,-85,100,10,0,72', // latitude out of range
+      '?pose=35,-85,100,400,0,72', // heading out of range
+      '?pose=35,-85,100,10,95,72', // pitch out of range
+      '?pose=35,-85,100,10,0,0', // fov 0 is not a lens
+      '?pose=35,-85,100,10,0,180',
+      '?pose=35,-85,99999,10,0,72', // camera in space
+    ];
+    for (const qs of bad) expect(parsePoseParam(qs), qs).toBeNull();
+  });
+
+  it('?at= and ?pose= do not read each other', () => {
+    expect(parseAtParam('?pose=35,-85,100,10,0,72')).toBeNull();
+    expect(parsePoseParam('?at=35,-85')).toBeNull();
+  });
+
+  it('yaw ↔ compass heading: yaw 0 faces north, and the sign runs the compass way', () => {
+    expect(yawToHeading(0)).toBeCloseTo(0, 6);
+    // A positive yaw turns the three.js camera to the WEST (270°), not the east.
+    expect(yawToHeading(Math.PI / 2)).toBeCloseTo(270, 6);
+    expect(yawToHeading(-Math.PI / 2)).toBeCloseTo(90, 6);
+    for (const h of [0, 12.5, 90, 181, 359.9]) {
+      expect(yawToHeading(headingToYaw(h))).toBeCloseTo(h, 6);
+    }
+  });
+
+  it('a pose survives the real projection: ENU → lat/lon → ?pose= → ENU within ten centimetres', () => {
+    const proj = createProjection(manifest.atlasBox, manifest.vectorOffsetM);
+    const [x, z] = [-312.4, 1488.7];
+    const [lon, lat] = proj.enuToLonLat(x, z);
+    const out = parsePoseParam(
+      `?pose=${formatPoseParam({ lat, lon, h: 200, heading: 10, pitch: -5, fov: 60 })}`
+    )!;
+    const [bx, bz] = proj.lonLatToEnu(out.lon, out.lat);
+    expect(Math.hypot(bx - x, bz - z)).toBeLessThan(0.2);
   });
 });

@@ -63,6 +63,14 @@ const MSG_ISO_GLOBS = [
   '**/messaging/group-chat-multiuser.spec.ts',
 ];
 
+/**
+ * Specs that only make sense in desktop Chromium. The fly-camera pose round trip flies with
+ * the keyboard and reads its pose from the page, so on the touch viewports (no keyboard) it
+ * could only ever report a skip, and the pose maths is unit-tested on every engine. Ignoring
+ * it there keeps "0 skipped" honest instead of hiding the skip inside the spec.
+ */
+const DESKTOP_CHROMIUM_ONLY = ['**/twin-fly-pose.spec.ts'];
+
 const SWIFTSHADER_ARGS = [
   '--use-gl=angle',
   '--use-angle=swiftshader',
@@ -335,6 +343,7 @@ export default defineConfig({
         '**/signup-mailer/**', // local-Mailpit only — playwright.signup-mailer.config.ts
         '**/smoke/**', // live-prod only — playwright.smoke.config.ts
         ...LIVE_PROVIDER_GLOBS, // needs live Stripe keys — see the constant
+        ...DESKTOP_CHROMIUM_ONLY, // clipboard + keyboard fly: Chromium desktop only
       ],
       dependencies: ['setup'],
       use: {
@@ -378,6 +387,7 @@ export default defineConfig({
         '**/signup-mailer/**', // local-Mailpit only — playwright.signup-mailer.config.ts
         '**/smoke/**', // live-prod only — playwright.smoke.config.ts
         ...LIVE_PROVIDER_GLOBS, // needs live Stripe keys — see the constant
+        ...DESKTOP_CHROMIUM_ONLY, // clipboard + keyboard fly: Chromium desktop only
       ],
       dependencies: ['setup'],
       use: {
@@ -399,6 +409,7 @@ export default defineConfig({
           '**/signup-mailer/**', // local-Mailpit only — playwright.signup-mailer.config.ts
           '**/smoke/**', // live-prod only — playwright.smoke.config.ts
           ...LIVE_PROVIDER_GLOBS, // needs live Stripe keys — see the constant
+          ...DESKTOP_CHROMIUM_ONLY, // clipboard + keyboard fly: Chromium desktop only
         ],
         dependencies: ['setup'],
         use: {
@@ -422,6 +433,7 @@ export default defineConfig({
           '**/signup-mailer/**', // local-Mailpit only — playwright.signup-mailer.config.ts
           '**/smoke/**', // live-prod only — playwright.smoke.config.ts
           ...LIVE_PROVIDER_GLOBS, // needs live Stripe keys — see the constant
+          ...DESKTOP_CHROMIUM_ONLY, // clipboard + keyboard fly: Chromium desktop only
         ],
         dependencies: ['setup'],
         use: {

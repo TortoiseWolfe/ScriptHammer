@@ -25,7 +25,7 @@ import {
   useState,
 } from 'react';
 import StageCore, { StageHandle } from '@/stage/StageCore';
-import { Rig, RigMode, RigWaypoint } from '@/stage/Rig';
+import { Rig, RigMode, RigWaypoint, WALK_FOV } from '@/stage/Rig';
 import {
   EmbodiedController,
   useFootsteps,
@@ -81,14 +81,18 @@ import type {
 import { hasWideExtent } from '@/lib/manifest';
 import { createProjection } from '@/lib/enu';
 import {
+  headingToYaw,
   markerBlock,
   nearestLandmark,
   addressAt,
+  type CameraPose,
   type IndexedAddress,
   osmUrl,
   parseAtParam,
   parseFaceParam,
+  parsePoseParam,
   yawForBearing,
+  yawToHeading,
 } from '@/lib/twin-location';
 import {
   createCommitScheduler,
@@ -147,6 +151,13 @@ const MODE_HINTS: Partial<Record<CameraMode, HudCaption>> = {
     name: 'Ride',
     blurb: 'Riding the trolley — drag to look around it · scroll to zoom',
   },
+};
+
+/** Shown in place of the walk hint while the photo camera is up. */
+const FLY_HINT: HudCaption = {
+  name: 'Fly camera',
+  blurb:
+    'Click to look · WASD fly · Space up · C down · Shift fast · Q slow · wheel lens · M copy pose · H hide panels · F land',
 };
 
 /** Scripted-capture override: `?ortho=cx,cz,halfH` zooms the orthographic
@@ -215,6 +226,10 @@ export interface TwinLocus {
    *  OSM's own answer for the footprint under your feet. Null where OSM has no address, which
    *  is most of the extent. */
   address: { label: string; inside: boolean } | null;
+  /** The CAMERA's full pose — what `M` copies and `?pose=` reopens. */
+  pose: CameraPose;
+  /** True while the free-fly photo camera is on (the readout says so). */
+  fly: boolean;
 }
 
 function SceneInner({
@@ -241,6 +256,7 @@ function SceneInner({
   onWalkReady,
   walkIntent,
   onLocus,
+  locusNowRef,
   pickRef,
   warehouseModels,
   modelOverrides,
@@ -289,6 +305,9 @@ function SceneInner({
   walkIntent: boolean;
   /** Publishes the player's position ~4x/s for the location readout (#706). */
   onLocus?: (locus: TwinLocus | null) => void;
+  /** The scene assigns a "sample the camera right now" function here, so `M` copies the
+   *  pose of THIS frame rather than of the last 4 Hz readout. */
+  locusNowRef?: { current: (() => TwinLocus | null) | null };
   /** The scene assigns its crosshair-pick here; the key handler lives a level up. */
   pickRef?: { current: (() => void) | null };
   warehouseModels?: WarehouseModelsInfo | null;
@@ -400,9 +419,11 @@ function SceneInner({
     const cam = camera as import('three').PerspectiveCamera;
     // First-person needs a normal-lens fov; the "toy" palette's telephoto 34
     // is claustrophobic on foot. Wider only in Walk; palette fov otherwise.
-    cam.fov = mode === 'walk' ? 72 : PALETTES[paletteKey].fov;
+    // Fly and a held `?pose=` own the lens themselves (the Rig applies it each frame).
+    if (mode === 'walk' && (rig.fly || rig.hold)) return;
+    cam.fov = mode === 'walk' ? WALK_FOV : PALETTES[paletteKey].fov;
     cam.updateProjectionMatrix();
-  }, [camera, paletteKey, mode]);
+  }, [camera, paletteKey, mode, rig]);
 
   const d = useMemo(() => computeDay(day), [day]);
   const grade = useMemo(() => {
@@ -772,10 +793,12 @@ function SceneInner({
     // `?at=lat,lon` wins: it is how you return to a spot you marked (#706). Malformed
     // values parse to null and fall through to the normal spawn rather than becoming a
     // NaN position — see `parseAtParam`.
-    const at =
-      typeof window !== 'undefined'
-        ? parseAtParam(window.location.search)
-        : null;
+    //
+    // `?pose=` is `?at=` plus the camera: same spawn point, and the Rig then holds the exact
+    // eye position and look (below) instead of dropping to the ground.
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    const pose = parsePoseParam(search);
+    const at = pose ?? parseAtParam(search);
     if (at) {
       const proj = createProjection(
         manifest.atlasBox ?? manifest.box,
@@ -798,6 +821,19 @@ function SceneInner({
     const sy = groundAt(sx, sz);
     ctrl.teleport(sx, sy, sz);
     ctrl.parkBike(sx, sy, sz); // the bike starts parked at your feet
+    if (pose) {
+      // Park the camera at the pose, gravity off until the first move key (Rig.hold). The
+      // controller waits at ground level underneath; `onHoldRelease` below lifts it to the
+      // camera when walking is asked for.
+      rig.holdAt(
+        sx,
+        pose.h,
+        sz,
+        headingToYaw(pose.heading),
+        (pose.pitch * Math.PI) / 180,
+        pose.fov
+      );
+    }
     // Bake any landmark/bridge GLBs that finished loading before walk mode
     // existed (#702). The world was just rebuilt, so previous ids are void.
     colliderIdsRef.current.clear();
@@ -809,7 +845,7 @@ function SceneInner({
 
     walkCtrlRef.current = ctrl;
     setWalkCtrl(ctrl);
-  }, [framing, manifest]);
+  }, [framing, manifest, rig]);
 
   // Keep the ref pointing at the current closure so handleGroundReady — declared
   // above, and deliberately dependency-free — always calls the live version.
@@ -921,13 +957,40 @@ function SceneInner({
         viewRef,
       });
       rig.collide = (pos) => walkCtrl.collide(pos, 0.4); // unboarded-follow reuse
+      // A `?pose=` camera is released by the first move key: put the feet under the held
+      // eye (the controller's own eye offset, so the view does not jump) and let gravity
+      // and walking take over from there, exactly as in any other spawn.
+      rig.onHoldRelease = (pos) => {
+        const eye = walkCtrl.eyePosition({ x: 0, y: 0, z: 0 });
+        const p = walkCtrl.position;
+        walkCtrl.teleport(pos.x, pos.y - (eye.y - p.y), pos.z);
+      };
     }
     return () => {
       rig.groundHeight = null;
       rig.walkMove = null;
       rig.collide = null;
+      rig.onHoldRelease = null;
     };
   }, [rig, walkCtrl, stepAudio, emitDust, tickDust, applyCameraFeel]);
+
+  // F toggles the free-fly photo camera. It is entered from WALK only: not from the
+  // bike, not from orbit or ride, and it never reaches gameplay — landing puts the player
+  // back on the exact spot they left (Rig.enterFly/exitFly). A key here rather than in the
+  // Rig because "is the player on the bike" is the controller's to answer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyF' || e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (mode !== 'walk' || !walkCtrl) return;
+      if (rig.fly) rig.exitFly();
+      else if (!walkCtrl.riding) rig.enterFly();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rig, walkCtrl, mode]);
 
   // Dispose the physics world on unmount.
   useEffect(
@@ -1055,30 +1118,50 @@ function SceneInner({
     if (!onLocus) return;
     if (!walkCtrl || mode !== 'walk') {
       onLocus(null);
+      if (locusNowRef) locusNowRef.current = null;
       return;
     }
     const proj = createProjection(
       manifest.atlasBox ?? manifest.box,
       manifest.vectorOffsetM
     );
-    const sample = () => {
-      const p = walkCtrl.position;
+    // One sampler for both the 4 Hz readout and the `M` key. Where "I am" depends on the
+    // camera: walking, the readout names the player's feet; flying or holding a pose, the
+    // feet are parked and the camera is the only thing that moved.
+    const sample = (): TwinLocus => {
+      const cam = rig.cam.position;
+      const parked = rig.fly || !!rig.hold;
+      const p = parked ? cam : walkCtrl.position;
       const [lon, lat] = proj.enuToLonLat(p.x, p.z);
+      const [camLon, camLat] = proj.enuToLonLat(cam.x, cam.z);
       const n = nearestLandmark(hudLandmarks, p.x, p.z);
       const a = addressAt(addressIndex.current, p.x, p.z);
-      onLocus({
+      return {
         lat,
         lon,
         x: p.x,
         z: p.z,
         near: n ? n.entry.title : null,
         address: a ? { label: a.label, inside: a.inside } : null,
-      });
+        pose: {
+          lat: camLat,
+          lon: camLon,
+          h: cam.y,
+          heading: yawToHeading(rig.yaw),
+          pitch: (rig.pitch * 180) / Math.PI,
+          fov: rig.cam.fov,
+        },
+        fly: rig.fly,
+      };
     };
-    sample();
-    const id = window.setInterval(sample, 250);
-    return () => window.clearInterval(id);
-  }, [onLocus, walkCtrl, mode, manifest, hudLandmarks]);
+    if (locusNowRef) locusNowRef.current = sample;
+    onLocus(sample());
+    const id = window.setInterval(() => onLocus(sample()), 250);
+    return () => {
+      window.clearInterval(id);
+      if (locusNowRef) locusNowRef.current = null;
+    };
+  }, [onLocus, locusNowRef, rig, walkCtrl, mode, manifest, hudLandmarks]);
 
   /**
    * Inspect whatever is under the crosshair (#706).
@@ -1095,6 +1178,8 @@ function SceneInner({
     pickRef.current = () => {
       const ctrl = walkCtrlRef.current;
       if (!ctrl || !onSelectModel) return;
+      // The photo camera is not a way into the game: no inspecting from the air.
+      if (rig.fly) return;
       // Negating the chase cam's backward vector reuses the camera's own sign convention
       // instead of re-deriving pitch here and getting it upside down.
       const back = chaseBackDir(rig.yaw, rig.pitch);
@@ -1541,17 +1626,21 @@ function TwinCanvasInner({
   const [locus, setLocus] = useState<TwinLocus | null>(null);
   const locusRef = useRef<TwinLocus | null>(null);
   locusRef.current = locus;
+  /** Assigned by the scene: samples the camera this instant, for `M`. */
+  const locusNowRef = useRef<(() => TwinLocus | null) | null>(null);
+  /** `H`: hide every panel for a clean screenshot. */
+  const [panelsHidden, setPanelsHidden] = useState(false);
   /** Assigned by the scene, so `E` can raycast from where the camera actually is. */
   const pickRef = useRef<(() => void) | null>(null);
 
   const [copied, setCopied] = useState(false);
   const copySpot = useCallback(() => {
-    const l = locusRef.current;
+    const l = locusNowRef.current?.() ?? locusRef.current;
     if (!l) return;
     // Derive the prefix from the live URL rather than build config — this has to be right
     // on the project site (/ScriptHammer/...) and on the root domain alike.
     const basePath = window.location.pathname.replace(/\/[^/]*\/?$/, '');
-    const text = markerBlock({ ...l, basePath, slug });
+    const text = markerBlock({ ...l, basePath, slug, pose: l.pose });
     const done = () => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
@@ -1568,6 +1657,10 @@ function TwinCanvasInner({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (e.code === 'Backquote') setShowFps((v) => !v);
+      if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        setPanelsHidden((v) => !v);
+        return;
+      }
       // M marks where you stand; E inspects what you are looking at (#706).
       if (e.code === 'KeyM') {
         copySpot();
@@ -1698,6 +1791,7 @@ function TwinCanvasInner({
           onWalkReady={handleWalkReady}
           walkIntent={walkParam}
           onLocus={setLocus}
+          locusNowRef={locusNowRef}
           pickRef={pickRef}
           warehouseModels={warehouseModels}
           modelOverrides={modelOverrides}
@@ -1749,7 +1843,7 @@ function TwinCanvasInner({
           ) : null}
         </div>
       ) : null}
-      {mode === 'walk' && (
+      {mode === 'walk' && !panelsHidden && (
         <div
           data-stance={stance}
           style={{
@@ -1771,7 +1865,7 @@ function TwinCanvasInner({
           {stance.toUpperCase()}
         </div>
       )}
-      {mode === 'walk' && nearBike && (
+      {mode === 'walk' && !panelsHidden && nearBike && (
         <div
           style={{
             position: 'absolute',
@@ -1829,45 +1923,51 @@ function TwinCanvasInner({
           </div>
         </div>
       )}
-      <Hud
-        title={site.name}
-        subtitle={site.subtitle}
-        provenance={manifest.provenance}
-        modes={modes}
-        activeMode={mode}
-        onMode={(m) => setMode(m as CameraMode)}
-        palettes={[
-          { key: 'trueToLife', label: 'True to life' },
-          { key: 'toy', label: 'Toy' },
-        ]}
-        activePalette={paletteKey}
-        onPalette={(p) => setPaletteKey(p as PaletteKey)}
-        views={views}
-        activeView={view}
-        onView={(v) => setView(v as 'massing' | 'asbuilt')}
-        links={hudLinks}
-        sliders={sliders}
-        caption={
-          mode === 'tour' ? caption : (MODE_HINTS[mode] ?? null) // embodied modes explain their controls
-        }
-        directory={directory}
-        directoryOpen={directoryOpen}
-        onDirectoryToggle={toggleDirectory}
-        onDirectorySelect={flyToModel}
-        directoryActive={selectedModel}
-        editActive={editMode}
-        onEditToggle={warehouseModels ? toggleEdit : undefined}
-        toggles={[
-          {
-            key: 'fps',
-            label: 'FPS counter',
-            active: showFps,
-            onToggle: () => setShowFps((v) => !v),
-          },
-        ]}
-        showFps={showFps}
-        fps={fps}
-      />
+      {panelsHidden ? null : (
+        <Hud
+          title={site.name}
+          subtitle={site.subtitle}
+          provenance={manifest.provenance}
+          modes={modes}
+          activeMode={mode}
+          onMode={(m) => setMode(m as CameraMode)}
+          palettes={[
+            { key: 'trueToLife', label: 'True to life' },
+            { key: 'toy', label: 'Toy' },
+          ]}
+          activePalette={paletteKey}
+          onPalette={(p) => setPaletteKey(p as PaletteKey)}
+          views={views}
+          activeView={view}
+          onView={(v) => setView(v as 'massing' | 'asbuilt')}
+          links={hudLinks}
+          sliders={sliders}
+          caption={
+            mode === 'tour'
+              ? caption
+              : mode === 'walk' && locus?.fly
+                ? FLY_HINT
+                : (MODE_HINTS[mode] ?? null) // embodied modes explain their controls
+          }
+          directory={directory}
+          directoryOpen={directoryOpen}
+          onDirectoryToggle={toggleDirectory}
+          onDirectorySelect={flyToModel}
+          directoryActive={selectedModel}
+          editActive={editMode}
+          onEditToggle={warehouseModels ? toggleEdit : undefined}
+          toggles={[
+            {
+              key: 'fps',
+              label: 'FPS counter',
+              active: showFps,
+              onToggle: () => setShowFps((v) => !v),
+            },
+          ]}
+          showFps={showFps}
+          fps={fps}
+        />
+      )}
       {/* Selected-building info card (normal view): rating, downloads, and a
           "may look rough" flag when the model is oversized. In edit mode the
           PlacementEditor (top-right) owns the selection UI, so the card only
@@ -1878,7 +1978,7 @@ function TwinCanvasInner({
           onDismiss={() => setSelectedModel(null)}
         />
       ) : null}
-      {locus ? (
+      {locus && !panelsHidden ? (
         <LocationHud
           lat={locus.lat}
           lon={locus.lon}
@@ -1889,6 +1989,8 @@ function TwinCanvasInner({
           osmHref={osmUrl(locus.lat, locus.lon)}
           onCopy={copySpot}
           copied={copied}
+          fly={locus.fly}
+          pose={locus.pose}
         />
       ) : null}
       {editMode ? (

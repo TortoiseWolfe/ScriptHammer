@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PerspectiveCamera } from 'three';
-import { Rig, dragArmed } from '../Rig';
+import { FLY_FOV_MAX, FLY_FOV_MIN, Rig, WALK_FOV, dragArmed } from '../Rig';
 
 function makeRig() {
   const cam = new PerspectiveCamera(34, 1.6, 1, 2400);
@@ -137,6 +137,220 @@ describe('Rig', () => {
       rig._mu!();
       expect(rig._dragArmed).toBe(false);
       expect(rig.dragging).toBe(false);
+    });
+  });
+
+  describe('fly camera (photo tool)', () => {
+    function flying() {
+      const r = makeRig();
+      r.setMode('walk');
+      r.cam.position.set(100, 50, -200);
+      r.yaw = 0;
+      r.pitch = 0;
+      r.enterFly();
+      return r;
+    }
+
+    it('only takes off from walk mode', () => {
+      expect(rig.enterFly()).toBe(false);
+      rig.setMode('orbit');
+      expect(rig.enterFly()).toBe(false);
+      expect(rig.fly).toBe(false);
+    });
+
+    it('has no gravity: an idle camera stays exactly where it is, however long it hangs', () => {
+      const r = flying();
+      for (let i = 0; i < 600; i++) r.update(0.05);
+      expect(r.cam.position.y).toBe(50);
+      expect(r.cam.position.x).toBe(100);
+      expect(r.cam.position.z).toBe(-200);
+    });
+
+    it('never calls the walk physics or the ground sampler', () => {
+      const r = flying();
+      let walked = 0;
+      let grounded = 0;
+      r.walkMove = () => {
+        walked++;
+        return { x: 0, y: 0, z: 0 };
+      };
+      r.groundHeight = () => {
+        grounded++;
+        return 0;
+      };
+      r.collide = () => {
+        grounded++;
+      };
+      r.setVKey('KeyW', true);
+      for (let i = 0; i < 20; i++) r.update(0.05);
+      expect(walked).toBe(0);
+      expect(grounded).toBe(0);
+    });
+
+    it('W moves along the view: level at pitch 0, climbing when you look up', () => {
+      const r = flying();
+      r.setVKey('KeyW', true);
+      r.update(0.05); // 80 m/s * 0.05 s = 4 m, north (-z) at yaw 0
+      expect(r.cam.position.z).toBeCloseTo(-204, 6);
+      expect(r.cam.position.y).toBeCloseTo(50, 6);
+      r.pitch = Math.PI / 4;
+      r.update(0.05);
+      expect(r.cam.position.y).toBeGreaterThan(52);
+    });
+
+    it('Space rises and C descends, straight up and down, whatever the pitch', () => {
+      const r = flying();
+      r.pitch = -1;
+      r.setVKey('Space', true);
+      // update() caps a frame at 0.05 s: 80 m/s * 0.05 s = 4 m.
+      r.update(0.05);
+      expect(r.cam.position.y).toBeCloseTo(54, 6);
+      expect(r.cam.position.x).toBeCloseTo(100, 6);
+      r.setVKey('Space', false);
+      r.setVKey('KeyC', true);
+      r.update(0.05);
+      r.update(0.05);
+      expect(r.cam.position.y).toBeCloseTo(46, 6);
+    });
+
+    it('Shift is fast and Q is the slow framing move', () => {
+      const dist = (keys: string[]) => {
+        const r = flying();
+        for (const k of keys) r.setVKey(k, true);
+        r.update(0.05);
+        return Math.abs(r.cam.position.z - -200);
+      };
+      const normal = dist(['KeyW']);
+      const fast = dist(['KeyW', 'ShiftLeft']);
+      const fine = dist(['KeyW', 'KeyQ']);
+      expect(fast).toBeGreaterThan(normal * 4);
+      expect(fine).toBeLessThan(normal / 5);
+      expect(fine).toBeGreaterThan(0);
+      // Q beats Shift so a held pair never surprises the photographer.
+      expect(dist(['KeyW', 'KeyQ', 'ShiftLeft'])).toBeCloseTo(fine, 9);
+    });
+
+    it('the wheel is the lens, clamped to the photo range, and does not touch the orbit radius', () => {
+      const r = flying();
+      const radius = r.tRadius;
+      const wheel = (dy: number) =>
+        r._wheel({ deltaY: dy, preventDefault() {} } as unknown as WheelEvent);
+      for (let i = 0; i < 80; i++) wheel(-100);
+      expect(r.viewFov).toBe(FLY_FOV_MIN);
+      r.update(0.05);
+      expect(r.cam.fov).toBe(FLY_FOV_MIN);
+      for (let i = 0; i < 160; i++) wheel(100);
+      expect(r.viewFov).toBe(FLY_FOV_MAX);
+      expect(r.tRadius).toBe(radius);
+    });
+
+    it('landing puts the look, the lens and the walk physics back exactly as they were', () => {
+      const r = makeRig();
+      r.setMode('walk');
+      r.yaw = 1.1;
+      r.pitch = -0.3;
+      r.cam.fov = WALK_FOV;
+      let calls = 0;
+      r.walkMove = () => {
+        calls++;
+        return { x: 7, y: 8, z: 9 };
+      };
+      r.enterFly();
+      r.yaw = -2;
+      r.pitch = 1.4;
+      r.setVKey('Space', true);
+      r.update(0.5);
+      r.zoomFov(-1);
+      r.update(0.05);
+      expect(calls).toBe(0);
+      r.exitFly();
+      expect(r.fly).toBe(false);
+      expect(r.yaw).toBe(1.1);
+      expect(r.pitch).toBe(-0.3);
+      expect(r.cam.fov).toBe(WALK_FOV);
+      r.update(0.05);
+      expect(calls).toBe(1);
+      expect(r.cam.position.x).toBe(7); // walk puts the camera at the controller's eye again
+      expect(r.cam.position.y).toBe(8);
+    });
+
+    it('leaving walk mode lands first, so a mode key cannot strand a free camera', () => {
+      const r = flying();
+      r.setMode('orbit');
+      expect(r.fly).toBe(false);
+    });
+
+    it('the photo camera may look nearly straight down; walking keeps its tighter limit', () => {
+      const r = flying();
+      r.locked = true;
+      r._move({
+        movementX: 0,
+        movementY: -2000,
+        clientX: 0,
+        clientY: 0,
+      } as MouseEvent);
+      expect(r.pitch).toBeCloseTo(1.5, 6);
+      r._move({
+        movementX: 0,
+        movementY: 9000,
+        clientX: 0,
+        clientY: 0,
+      } as MouseEvent);
+      expect(r.pitch).toBeCloseTo(-1.5, 6);
+      r.exitFly();
+      r._move({
+        movementX: 0,
+        movementY: 9000,
+        clientX: 0,
+        clientY: 0,
+      } as MouseEvent);
+      expect(r.pitch).toBeCloseTo(-1.2, 6);
+    });
+  });
+
+  describe('held pose (?pose= spawn)', () => {
+    it('parks the camera exactly there with no gravity until a move key', () => {
+      const r = makeRig();
+      r.setMode('walk');
+      let walked = 0;
+      r.walkMove = () => {
+        walked++;
+        return { x: 0, y: 0, z: 0 };
+      };
+      r.holdAt(10, 300, -40, 0.5, -0.2, 50);
+      for (let i = 0; i < 100; i++) r.update(0.05);
+      expect(walked).toBe(0);
+      expect(r.cam.position.y).toBe(300);
+      expect(r.cam.fov).toBe(50);
+      expect(r.yaw).toBe(0.5);
+    });
+
+    it('look keys do not release it, but the first move key does — once, at the held spot', () => {
+      const r = makeRig();
+      r.setMode('walk');
+      r.walkMove = () => ({ x: 1, y: 2, z: 3 });
+      const seen: Array<{ x: number; y: number; z: number }> = [];
+      r.onHoldRelease = (p) => seen.push(p);
+      r.holdAt(10, 300, -40, 0, 0, 50);
+      r.setVKey('KeyV', true);
+      r.update(0.05);
+      expect(seen).toHaveLength(0);
+      r.setVKey('KeyW', true);
+      r.update(0.05);
+      r.update(0.05);
+      expect(seen).toEqual([{ x: 10, y: 300, z: -40 }]);
+      expect(r.hold).toBeNull();
+      expect(r.cam.fov).toBe(WALK_FOV); // back to the walking lens
+      expect(r.cam.position.y).toBe(2); // and the controller owns the camera again
+    });
+
+    it('survives a mode round-trip with its look intact', () => {
+      const r = makeRig();
+      r.holdAt(0, 100, 0, 1.25, -0.4, 60);
+      r.setMode('orbit');
+      r.setMode('walk');
+      expect(r.yaw).toBe(1.25);
+      expect(r.pitch).toBe(-0.4);
     });
   });
 });
