@@ -137,10 +137,6 @@ const NO_CARD_EXPECTED = new Map([
     'public/offline.html — the PWA fallback the service worker serves',
   ],
   ['/wireframes/viewer/', 'public/wireframes/viewer.html — an iframe target'],
-  [
-    '/artgallery/',
-    'public/artgallery/index.html — a mockup page for client review, not a URL anyone shares (#1585)',
-  ],
 ]);
 
 let checked = 0;
