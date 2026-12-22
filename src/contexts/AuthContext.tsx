@@ -120,8 +120,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // has been populated.
   const signOutRef = useRef<() => Promise<void>>(async () => {});
   const handleIdleTimeout = useCallback(() => {
+    setShowIdleModal(false);
     if (userRef.current) signOutRef.current();
   }, []);
+
+  // Also closes when the session ends elsewhere, such as in another tab.
+  const isIdleWarningOpen = showIdleModal && !!user;
 
   // Session idle timeout (24 hours = 1440 minutes)
   const { timeRemaining, resetTimer } = useIdleTimeout({
@@ -129,6 +133,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     warningMinutes: 1,
     onWarning: handleIdleWarning,
     onTimeout: handleIdleTimeout,
+    // Otherwise a key press restarts the clock behind the open warning (#1621).
+    ignoreActivity: isIdleWarningOpen,
   });
 
   useEffect(() => {
@@ -415,7 +421,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={value}>
       {children}
       <IdleTimeoutModal
-        isOpen={showIdleModal}
+        isOpen={isIdleWarningOpen}
         timeRemaining={timeRemaining}
         onContinue={handleContinueSession}
         onSignOut={handleSignOutNow}
