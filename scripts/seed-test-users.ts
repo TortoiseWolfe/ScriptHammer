@@ -153,6 +153,9 @@ async function setupAdminUser(): Promise<boolean> {
       console.log('  🔐 Creating admin auth user...');
       const { data: authData, error: authError } =
         await supabase.auth.admin.createUser({
+          // Without this Auth picks a random id, and everything that looks the
+          // admin up by the fixed one (welcome messages, db:reset) misses (#1601).
+          id: ADMIN_USER.id,
           email: ADMIN_USER.email,
           // Never a literal: this account carries is_admin and the repo is public.
           // Set SEED_ADMIN_PASSWORD to sign in as it (the admin contract test
