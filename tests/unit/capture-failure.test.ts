@@ -1,18 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  fetchCaptureOrderId,
+  fetchCapture,
   settleFailedCapture,
+  type CaptureRefs,
 } from '../../supabase/functions/_shared/capture-failure';
 
 /**
  * PayPal's failed and reversed captures (#1349, #1567, #1569). The stub applies every filter the
- * handler asks for, so dropping one (status, verification_method, intent) fails a test.
+ * handler asks for, so dropping one (status, verification_method, intent, provider) fails a test.
  */
 const INTENT = '11111111-1111-4111-8111-111111111111';
 
 type Row = Record<string, any>;
 
-function stub(results: Row[]) {
+function stub(results: Row[], beforeUpdate?: () => void) {
   let nextId = 100;
   const from = (table: string) => {
     const rows: Row[] =
@@ -32,6 +33,7 @@ function stub(results: Row[]) {
         return query;
       },
       update: (values: Row) => {
+        beforeUpdate?.();
         patch = values;
         return query;
       },
@@ -92,16 +94,17 @@ const reversalEvent = () => ({
   },
 });
 
-/** PayPal's answer to "which order was this capture?" */
-const paypalSaysOrder1 = async () => 'ORDER1';
+/** PayPal's answer to "what was this capture?" */
+const paypalSaysOrder1 = async (): Promise<CaptureRefs> => ({
+  orderId: 'ORDER1',
+  customId: INTENT,
+});
 
 const settle = (
   results: Row[],
   event: unknown,
-  orderOfCapture: (
-    captureId: string
-  ) => Promise<string | undefined> = paypalSaysOrder1
-) => settleFailedCapture(stub(results), event, orderOfCapture);
+  lookupCapture: (captureId: string) => Promise<CaptureRefs> = paypalSaysOrder1
+) => settleFailedCapture(stub(results), event, lookupCapture);
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
@@ -181,7 +184,7 @@ describe('settleFailedCapture', () => {
 
   it('a reversal PayPal cannot place releases nothing and adds no row', async () => {
     const results = [held()];
-    const out = await settle(results, reversalEvent(), async () => undefined);
+    const out = await settle(results, reversalEvent(), async () => ({}));
     expect(out).toMatchObject({ reason: 'no_payment_for_reversal' });
     expect(results).toHaveLength(1);
     expect(results[0].status).toBe('pending');
@@ -197,6 +200,67 @@ describe('settleFailedCapture', () => {
     expect(results[0].status).toBe('pending');
   });
 
+  it('a reversal that carries no reference of ours reads it off the capture', async () => {
+    const results = [held()];
+    const event = reversalEvent();
+    event.resource.custom_id = '';
+    await settle(results, event);
+    expect(results[0]).toMatchObject({
+      status: 'failed',
+      error_code: 'capture_reversed',
+    });
+  });
+
+  it('a reversal of a capture that was never ours settles nothing', async () => {
+    const results = [held()];
+    const event = reversalEvent();
+    event.resource.custom_id = '';
+    const out = await settle(results, event, async () => ({}));
+    expect(out).toMatchObject({ handled: false, reason: 'not_our_intent' });
+    expect(results[0].status).toBe('pending');
+  });
+
+  it('leaves a row that was marked paid between the read and the write', async () => {
+    const results = [held()];
+    const db = stub(results, () => {
+      results[0].status = 'succeeded';
+    });
+    await settleFailedCapture(
+      db,
+      captureEvent('PAYMENT.CAPTURE.DENIED', 'ORDER1'),
+      paypalSaysOrder1
+    );
+    expect(results[0].status).toBe('succeeded');
+    expect(results[0].error_code).toBeUndefined();
+  });
+
+  // Both lookups: by id (the event names the order) and the held row (it names none).
+  it.each([
+    ['another purchase', { intent_id: 'other' }],
+    ['another provider', { provider: 'stripe' }],
+  ])('never settles a row of %s', async (_name, over) => {
+    for (const orderId of ['ORDER1', undefined]) {
+      const results = [held(over)];
+      await settle(results, captureEvent('PAYMENT.CAPTURE.DENIED', orderId));
+      expect(results[0].status).toBe('pending');
+    }
+  });
+
+  it('finds the held row past an earlier failed attempt', async () => {
+    const earlier = held({
+      id: 'row-0',
+      transaction_id: 'ORDER0',
+      status: 'failed',
+    });
+    const results = [earlier, held()];
+    await settle(results, captureEvent('PAYMENT.CAPTURE.DENIED'));
+    expect(results).toHaveLength(2);
+    expect(results[1]).toMatchObject({
+      status: 'failed',
+      error_code: 'capture_denied',
+    });
+  });
+
   it('ignores a reference that was never ours', async () => {
     const results = [held()];
     const event = captureEvent('PAYMENT.CAPTURE.DENIED', 'ORDER1');
@@ -207,25 +271,23 @@ describe('settleFailedCapture', () => {
   });
 });
 
-describe('fetchCaptureOrderId', () => {
+describe('fetchCapture', () => {
   const env = () => 'x';
   const reply = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status });
 
-  it('reads the order id off the capture', async () => {
+  it('reads the order id and our reference off the capture', async () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(reply({ access_token: 't' }))
       .mockResolvedValueOnce(
-        reply({ supplementary_data: { related_ids: { order_id: 'ORDER1' } } })
+        reply({
+          custom_id: INTENT,
+          supplementary_data: { related_ids: { order_id: 'ORDER1' } },
+        })
       );
-    const order = await fetchCaptureOrderId(
-      'https://pp',
-      env,
-      'CAP1',
-      fetchImpl
-    );
-    expect(order).toBe('ORDER1');
+    const refs = await fetchCapture('https://pp', env, 'CAP1', fetchImpl);
+    expect(refs).toEqual({ orderId: 'ORDER1', customId: INTENT });
     expect(fetchImpl.mock.calls[1][0]).toBe(
       'https://pp/v2/payments/captures/CAP1'
     );
@@ -237,7 +299,7 @@ describe('fetchCaptureOrderId', () => {
       .mockResolvedValueOnce(reply({ access_token: 't' }))
       .mockResolvedValueOnce(reply({}, 500));
     await expect(
-      fetchCaptureOrderId('https://pp', env, 'CAP1', fetchImpl)
+      fetchCapture('https://pp', env, 'CAP1', fetchImpl)
     ).rejects.toThrow(/500/);
   });
 });

@@ -9,19 +9,26 @@
  * TWO RESOURCE SHAPES. DENIED and DECLINED carry the CAPTURE: `resource.id` is the capture and
  * `supplementary_data.related_ids.order_id` its order. REVERSED carries a REFUND: `resource.id`
  * is the refund, and the capture it reverses is the `up` link. A refund names no order, and the
- * row capture-paypal-order keeps is keyed by order id, so PayPal is asked which order it was.
+ * row capture-paypal-order keeps is keyed by order id, so PayPal is asked which order it was. It
+ * may name no intent either (PayPal's published refund sample has no `custom_id`), so that is
+ * read off the same capture.
  */
 
 import { getPayPalAccessToken, type EnvReader } from './paypal.ts';
 import { isOurIntentRef, type WebhookHandlerResult } from './webhook-types.ts';
 
-/** The order a capture belongs to, asked of PayPal. Throws so the event is retried. */
-export async function fetchCaptureOrderId(
+export interface CaptureRefs {
+  orderId?: string;
+  customId?: string;
+}
+
+/** The order and our reference on a capture, asked of PayPal. Throws so the event is retried. */
+export async function fetchCapture(
   apiBase: string,
   readEnv: EnvReader,
   captureId: string,
   fetchImpl: typeof fetch = fetch
-): Promise<string | undefined> {
+): Promise<CaptureRefs> {
   const token = await getPayPalAccessToken(apiBase, readEnv, fetchImpl);
   const res = await fetchImpl(
     `${apiBase}/v2/payments/captures/${encodeURIComponent(captureId)}`,
@@ -31,7 +38,10 @@ export async function fetchCaptureOrderId(
     throw new Error(`PayPal capture lookup failed (${res.status})`);
   }
   const capture = await res.json();
-  return capture?.supplementary_data?.related_ids?.order_id;
+  return {
+    orderId: capture?.supplementary_data?.related_ids?.order_id,
+    customId: capture?.custom_id,
+  };
 }
 
 const OUTCOMES: Record<string, { code: string; message: string }> = {
@@ -60,15 +70,28 @@ function reversedCaptureId(resource: any): string | undefined {
 export async function settleFailedCapture(
   supabase: any,
   event: any,
-  orderOfCapture: (captureId: string) => Promise<string | undefined>
+  lookupCapture: (captureId: string) => Promise<CaptureRefs>
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   const reversal = event.event_type === 'PAYMENT.CAPTURE.REVERSED';
   const outcome =
     OUTCOMES[event.event_type] ?? OUTCOMES['PAYMENT.CAPTURE.DENIED'];
 
+  // A reversal that carries the capture itself, not a refund, names it in `resource.id`.
+  const captureId: string | undefined = reversal
+    ? (reversedCaptureId(resource) ??
+      (event.resource_type === 'capture' ? resource.id : undefined))
+    : resource.id;
+  let orderId: string | undefined =
+    resource.supplementary_data?.related_ids?.order_id;
+
   // Same intent resolution as handlePaymentCompleted
-  const intentId = resource.custom_id || resource.invoice_id;
+  let intentId = resource.custom_id || resource.invoice_id;
+  if (reversal && captureId && (!orderId || !isOurIntentRef(intentId))) {
+    const capture = await lookupCapture(captureId);
+    orderId ||= capture.orderId;
+    if (!isOurIntentRef(intentId)) intentId = capture.customId;
+  }
   if (!isOurIntentRef(intentId)) {
     return { handled: false, reason: 'not_our_intent' };
   }
@@ -81,16 +104,6 @@ export async function settleFailedCapture(
   if (intentError) throw intentError;
   if (!intent) return { handled: false };
 
-  // A reversal that carries the capture itself, not a refund, names it in `resource.id`.
-  const captureId: string | undefined = reversal
-    ? (reversedCaptureId(resource) ??
-      (event.resource_type === 'capture' ? resource.id : undefined))
-    : resource.id;
-  let orderId: string | undefined =
-    resource.supplementary_data?.related_ids?.order_id;
-  if (reversal && !orderId && captureId) {
-    orderId = await orderOfCapture(captureId);
-  }
   /** Every id this payment may be recorded under: its order and its capture. */
   const ownIds = [orderId, captureId].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
@@ -105,7 +118,9 @@ export async function settleFailedCapture(
         error_message: outcome.message,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', rowId);
+      .eq('id', rowId)
+      // The COMPLETED webhook can mark the row paid between the read below and this write.
+      .eq('status', 'pending');
     if (error) throw error;
   };
 

@@ -5,7 +5,7 @@
 
 import { advanceOrderAndNotify } from '../_shared/advance-order.ts';
 import {
-  fetchCaptureOrderId,
+  fetchCapture,
   settleFailedCapture,
 } from '../_shared/capture-failure.ts';
 import { paypalApiBase } from '../_shared/paypal.ts';
@@ -137,7 +137,7 @@ serve(async (req) => {
             supabase,
             event,
             (captureId) =>
-              fetchCaptureOrderId(
+              fetchCapture(
                 PAYPAL_API,
                 (name) =>
                   name === 'PAYPAL_CLIENT_ID'
