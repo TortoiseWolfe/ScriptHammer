@@ -46,6 +46,17 @@ vi.mock('@/contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+// The key work after a password is accepted, held where a case can keep it unfinished.
+const keys = vi.hoisted(() => ({ hasKeys: vi.fn(async () => true) }));
+vi.mock('@/services/messaging/key-service', () => ({
+  keyManagementService: {
+    hasKeys: keys.hasKeys,
+    needsMigration: vi.fn(async () => false),
+    deriveKeys: vi.fn(async () => ({})),
+    initializeKeys: vi.fn(async () => ({})),
+  },
+}));
+
 const rpcNames = () =>
   vi.mocked(supabase.rpc).mock.calls.map(([name]) => name as string);
 
@@ -207,6 +218,63 @@ describe('SignInForm', () => {
       // Let the success branch run to its end before asserting what it did not do.
       await new Promise((r) => setTimeout(r, 50));
       expect(rpcNames()).not.toContain('log_auth_event');
+    });
+  });
+
+  // #1616. The button used to come back as soon as the password was accepted, with the
+  // keys still being set up, and a second press ran the whole thing again beside the first.
+  describe('the form stays busy until sign-in is finished (#1616)', () => {
+    const fill = () => {
+      fireEvent.change(screen.getByLabelText(/email/i), {
+        target: { value: 'someone@example.com' },
+      });
+      fireEvent.change(screen.getByLabelText(/password/i), {
+        target: { value: 'CorrectHorse1!' },
+      });
+    };
+
+    beforeEach(() => {
+      auth.signIn.mockReset();
+      auth.signIn.mockResolvedValue({ error: null });
+    });
+
+    it('holds the button while the keys are set up, then lets go', async () => {
+      let finish: (value: boolean) => void = () => {};
+      keys.hasKeys.mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        })
+      );
+      const onSuccess = vi.fn();
+      render(<SignInForm onSuccess={onSuccess} />);
+      fill();
+      fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+      await vi.waitFor(() => expect(keys.hasKeys).toHaveBeenCalled());
+
+      const busy = screen.getByRole('button', { name: /signing in/i });
+      expect(busy).toBeDisabled();
+      expect(onSuccess).not.toHaveBeenCalled();
+
+      finish(true);
+
+      await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+      expect(
+        await screen.findByRole('button', { name: /sign in/i })
+      ).toBeEnabled();
+    });
+
+    it('lets go at once when sign-in is refused', async () => {
+      auth.signIn.mockResolvedValueOnce({
+        error: new AuthApiError(
+          'Invalid login credentials',
+          400,
+          'invalid_credentials'
+        ),
+      });
+      render(<SignInForm />);
+      await submitWrongPassword();
+
+      expect(screen.getByRole('button', { name: /sign in/i })).toBeEnabled();
     });
   });
 
