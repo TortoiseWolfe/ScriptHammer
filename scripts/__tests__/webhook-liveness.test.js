@@ -21,6 +21,7 @@ import {
   evaluate,
   DOUBLE_CHARGE_SQL,
   SECOND_CHARGE_SQL,
+  PARTIAL_REFUND_SQL,
   COUNTS_SQL,
   readSources,
   readEdge,
@@ -333,7 +334,46 @@ describe('webhook liveness: a second charge on ONE intent (#1342 stage 2)', () =
     // up on" would read as two problems, and clearing one would leave the other.
     assert.match(
       COUNTS_SQL,
-      /count\(\*\) filter \(where permanently_failed and not left\(coalesce\(processing_error, ''\), 14\) = 'second_charge:'\) as permanently_failed/
+      /count\(\*\) filter \(where permanently_failed and not left\(coalesce\(processing_error, ''\), 14\) = 'second_charge:' and not left\(coalesce\(processing_error, ''\), 15\) = 'partial_refund:'\) as permanently_failed/
     );
+  });
+});
+
+describe('webhook liveness: a part refund only raises the alert (#1635)', () => {
+  // Read from the TypeScript source, for the same reason as the second-charge prefix.
+  const prefix = /export const PARTIAL_REFUND_PREFIX = '([^']+)'/.exec(
+    fs.readFileSync(
+      path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '..',
+        '..',
+        'supabase',
+        'functions',
+        '_shared',
+        'refund.ts'
+      ),
+      'utf8'
+    )
+  )?.[1];
+
+  it('the webhooks and this check agree on the prefix', () => {
+    assert.ok(prefix, 'PARTIAL_REFUND_PREFIX not found in _shared/refund.ts');
+    const exact = `left(coalesce(processing_error, ''), ${prefix.length}) = '${prefix}'`;
+    assert.ok(COUNTS_SQL.includes(exact));
+    assert.ok(PARTIAL_REFUND_SQL.includes(exact));
+    // Kept out of the generic count, so one part refund is one line.
+    assert.ok(COUNTS_SQL.includes(`and not ${exact}) as permanently_failed`));
+  });
+
+  it('fails on a part refund, saying how to find and clear it', () => {
+    const r = evaluate(withFacts({ partialRefunds: 1 }));
+    assert.equal(r.verdict, 'FAIL');
+    const text = r.failures.join('\n');
+    assert.match(text, /1 part refund\(s\)/);
+    assert.match(text, /PARTIAL_REFUND_SQL/);
+  });
+
+  it('passes with none', () => {
+    assert.equal(evaluate(withFacts({ partialRefunds: 0 })).verdict, 'PASS');
   });
 });

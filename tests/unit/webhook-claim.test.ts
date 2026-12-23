@@ -43,7 +43,7 @@ const row = (over: Partial<EventRow> = {}): EventRow => ({
 
 const SAFE = 'payment_intent.succeeded';
 // Not handled by any webhook, so not listed: the "not replay-safe" path still needs a witness.
-const UNSAFE = 'charge.refunded';
+const UNSAFE = 'charge.dispute.created';
 
 describe('decideExisting: an event we have seen before', () => {
   it('answers 200 for an event already processed', () => {
@@ -115,6 +115,7 @@ describe('REPLAY_SAFE: every handled type, now that each handler is idempotent (
     // A source guard (scripts/__tests__/webhooks-claim-before-handling.test.js) checks this
     // list against the types each webhook's switch actually handles.
     expect([...REPLAY_SAFE.stripe].sort()).toEqual([
+      'charge.refunded',
       'checkout.session.completed',
       'customer.subscription.created',
       'customer.subscription.deleted',
@@ -131,6 +132,7 @@ describe('REPLAY_SAFE: every handled type, now that each handler is idempotent (
       'PAYMENT.CAPTURE.COMPLETED',
       'PAYMENT.CAPTURE.DECLINED',
       'PAYMENT.CAPTURE.DENIED',
+      'PAYMENT.CAPTURE.REFUNDED',
       'PAYMENT.CAPTURE.REVERSED',
       'PAYMENT.SALE.COMPLETED',
     ]);

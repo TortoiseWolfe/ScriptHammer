@@ -9,6 +9,7 @@ import {
   settleFailedCapture,
 } from '../_shared/capture-failure.ts';
 import { paypalApiBase } from '../_shared/paypal.ts';
+import { paypalRefund, settleRefund, wasRefunded } from '../_shared/refund.ts';
 import { assertSameCharge, retryable } from '../_shared/second-charge.ts';
 import {
   claimWebhookEvent,
@@ -45,6 +46,15 @@ const paypalWebhookId = Deno.env.get('PAYPAL_WEBHOOK_ID')!;
 // Same PAYPAL_ENV setting as the outbound PayPal fns. A hardcoded host here once meant
 // sandbox creds could never verify a sandbox webhook event (401 at oauth, every delivery rejected).
 const PAYPAL_API = paypalApiBase((n) => Deno.env.get(n));
+
+/** Ask PayPal about a capture, with this function's credentials. */
+const lookupCapture = (captureId: string) =>
+  fetchCapture(
+    PAYPAL_API,
+    (name) =>
+      name === 'PAYPAL_CLIENT_ID' ? paypalClientId : Deno.env.get(name),
+    captureId
+  );
 
 // Days a past-due subscription stays usable before expiring. Mirrors
 // subscriptionConfig.gracePeriodDays in src/config/payment.ts (kept in sync
@@ -136,17 +146,16 @@ serve(async (req) => {
           processResult = await settleFailedCapture(
             supabase,
             event,
-            (captureId) =>
-              fetchCapture(
-                PAYPAL_API,
-                (name) =>
-                  name === 'PAYPAL_CLIENT_ID'
-                    ? paypalClientId
-                    : Deno.env.get(name),
-                captureId
-              )
+            lookupCapture
           );
           break;
+        case 'PAYMENT.CAPTURE.REFUNDED': {
+          const refund = await paypalRefund(event, lookupCapture);
+          processResult = refund
+            ? await settleRefund(supabase, refund)
+            : { handled: false, reason: 'no_capture_on_refund' };
+          break;
+        }
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':
         case 'BILLING.SUBSCRIPTION.UPDATED':
@@ -313,6 +322,11 @@ async function handlePaymentCompleted(
     (v): v is string => typeof v === 'string' && v.length > 0
   );
 
+  // A capture delivered after its refund must not mark it paid again (#1635).
+  if (await wasRefunded(supabase, 'paypal', ownIds)) {
+    return { handled: false, reason: 'payment_refunded' };
+  }
+
   // A read error here used to fall through to the INSERT below as if no row existed. That is a
   // second succeeded row on a retry; the per-intent unique index would refuse it, but the
   // answer to "could not read" is to retry, not to guess.
@@ -346,8 +360,9 @@ async function handlePaymentCompleted(
         updated_at: new Date().toISOString(),
       })
       .eq('id', existing.id)
+      .neq('status', 'refunded')
       .select()
-      .single();
+      .maybeSingle();
 
     // Another row for this intent is already succeeded (the index allows one). Either it is this
     // same capture, recorded under its capture id by the insert below on an earlier delivery, or
@@ -371,6 +386,8 @@ async function handlePaymentCompleted(
       return { handled: false, reason: 'payment_already_recorded' };
     }
     if (updateError) throw updateError;
+    // No row updated: the refund landed between the check above and this write (#1635).
+    if (!updated) return { handled: false, reason: 'payment_refunded' };
 
     // Same transition as the Stripe path (#1151). Both PayPal exits below mean the capture
     // completed, and advance-order.ts compare-and-swaps on `status = 'pending'`, so reaching it

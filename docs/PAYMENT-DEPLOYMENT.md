@@ -236,6 +236,7 @@ All functions above are deployed to this project's prod (see the Step 4 note). O
    - `PAYMENT.CAPTURE.COMPLETED`
    - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
    - `PAYMENT.CAPTURE.DECLINED` and `PAYMENT.CAPTURE.REVERSED` (the same release for a declined or reversed capture)
+   - `PAYMENT.CAPTURE.REFUNDED` (how a refund reaches `payment_results` and `orders`)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`
@@ -303,7 +304,8 @@ After sandbox smoke-test passes:
 4. **Smoke-test** a $1 real charge on your own card via `/payment-demo`, then refund it from the provider dashboard. Confirm:
    - Money lands in Stripe / PayPal
    - `payment_intents.status = 'succeeded'`
-   - Refund → `charge.refunded` webhook → `payment_results.refund_status` updated
+   - Refund in full → `charge.refunded` (Stripe) or `PAYMENT.CAPTURE.REFUNDED` (PayPal) → the payment and its order read `refunded`
+   - A part refund changes neither; the Webhook Liveness check fails until someone has looked at it
 
 ## Monitoring
 

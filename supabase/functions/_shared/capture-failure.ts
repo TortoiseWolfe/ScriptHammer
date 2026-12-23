@@ -20,6 +20,8 @@ import { isOurIntentRef, type WebhookHandlerResult } from './webhook-types.ts';
 export interface CaptureRefs {
   orderId?: string;
   customId?: string;
+  /** The capture's own status, e.g. REFUNDED or PARTIALLY_REFUNDED (#1635). */
+  status?: string;
 }
 
 /** The order and our reference on a capture, asked of PayPal. Throws so the event is retried. */
@@ -41,6 +43,7 @@ export async function fetchCapture(
   return {
     orderId: capture?.supplementary_data?.related_ids?.order_id,
     customId: capture?.custom_id,
+    status: capture?.status,
   };
 }
 
@@ -60,7 +63,7 @@ const OUTCOMES: Record<string, { code: string; message: string }> = {
 };
 
 /** The capture a refund resource points back to, from its `up` link. */
-function reversedCaptureId(resource: any): string | undefined {
+export function reversedCaptureId(resource: any): string | undefined {
   const up = resource.links?.find?.((link: any) => link?.rel === 'up')?.href;
   return typeof up === 'string'
     ? up.match(/\/captures\/([^/?#]+)/)?.[1]

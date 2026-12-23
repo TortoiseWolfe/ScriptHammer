@@ -24,10 +24,15 @@
 export const SECOND_CHARGE_PREFIX = 'second_charge:';
 
 /**
+ * A failure a redelivery cannot fix: the event is given up at once, so the alarm speaks now.
+ */
+export class NeverRetryError extends Error {}
+
+/**
  * A charge for an intent another charge already paid. Thrown, not returned, so the webhook's
  * existing catch records it on the event row; `retryable` makes that record permanent at once.
  */
-export class SecondChargeError extends Error {
+export class SecondChargeError extends NeverRetryError {
   readonly intentId: string;
   readonly recorded: string;
   readonly incoming: string;
@@ -84,9 +89,9 @@ export async function assertSameCharge(
 
 /**
  * Whether the webhook's catch should ask the provider to redeliver: only for a replay-safe event,
- * and never for a second charge. No redelivery can make a second charge not have happened;
+ * and never for a NeverRetryError. No redelivery can make a second charge not have happened;
  * retrying it five times would only delay the alarm by the provider's backoff, which is days.
  */
 export function retryable(eventIsReplaySafe: boolean, err: unknown): boolean {
-  return eventIsReplaySafe && !(err instanceof SecondChargeError);
+  return eventIsReplaySafe && !(err instanceof NeverRetryError);
 }

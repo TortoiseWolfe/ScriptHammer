@@ -139,8 +139,8 @@ describe('edge-deploy planner (#1188)', () => {
     );
     assert.match(
       res.stdout,
-      /8 file\(s\)/,
-      'stripe-webhook is eight files (#1307 added the claim and the subscription rules, #1342 the second-charge check); a human once counted four (#1188)'
+      /12 file\(s\)/,
+      'stripe-webhook is twelve files (#1307 added the claim and the subscription rules, #1342 the second-charge check, #1635 the refund rules and what they import); a human once counted four (#1188)'
     );
   });
 });

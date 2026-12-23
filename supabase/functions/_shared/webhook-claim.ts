@@ -56,8 +56,11 @@ export const REPLAY_SAFE: Readonly<Record<WebhookProvider, readonly string[]>> =
       'customer.subscription.updated',
       'customer.subscription.deleted',
       'invoice.payment_failed',
+      // Refunds (#1635): every write sets a fixed value.
+      'charge.refunded',
     ],
     paypal: [
+      'PAYMENT.CAPTURE.REFUNDED',
       // Reads the existing payment_results row before writing, so a replay takes the update
       // path; the order advance is the same compare-and-swap.
       'PAYMENT.CAPTURE.COMPLETED',

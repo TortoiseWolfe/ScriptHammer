@@ -331,6 +331,7 @@ STRIPE_WEBHOOK_SECRET=whsec_xxxxx
    - `PAYMENT.CAPTURE.COMPLETED`
    - `PAYMENT.CAPTURE.DENIED` (required: it is the only thing that releases a held PayPal capture that PayPal later refuses; without it the buyer cannot pay that purchase another way)
    - `PAYMENT.CAPTURE.DECLINED` and `PAYMENT.CAPTURE.REVERSED` (the same release for a declined or reversed capture)
+   - `PAYMENT.CAPTURE.REFUNDED` (a full refund marks the payment and its order `refunded`; a part refund changes nothing and fails the Webhook Liveness check. Stripe needs `charge.refunded` for the same)
    - `BILLING.SUBSCRIPTION.CREATED`
    - `BILLING.SUBSCRIPTION.ACTIVATED`
    - `BILLING.SUBSCRIPTION.UPDATED`
