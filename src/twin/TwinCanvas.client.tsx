@@ -433,10 +433,7 @@ function SceneInner({
   }, [camera, paletteKey, mode, rig]);
 
   const d = useMemo(() => computeDay(day), [day]);
-  const grade = useMemo(
-    () => gradeForMode(mode, d.gradeBase, PALETTES[paletteKey]),
-    [d, paletteKey, mode]
-  );
+  const grade = useMemo(() => gradeForMode(mode), [mode]);
   // Stable object identities: fresh literals here would re-trigger StageCore's
   // effects and rebuild the merged building geometry on every re-render (the
   // tour emits a caption every few seconds).

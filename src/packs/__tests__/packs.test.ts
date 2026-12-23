@@ -21,28 +21,22 @@ describe('packs', () => {
 });
 
 describe('gradeForMode', () => {
-  const base = { saturation: 1.34, contrast: 1.07, vignette: 0.34 };
-  const shipped = makeGradeUniforms().warmth.value;
-
-  it('walk mode adds no warmth, so colours read as surveyed', () => {
-    expect(gradeForMode('walk', base, PALETTES.trueToLife).warmth).toBe(0);
+  it('walk mode is neutral, with no warmth', () => {
+    expect(gradeForMode('walk')).toEqual({
+      saturation: 1.02,
+      contrast: 0.98,
+      vignette: 0,
+      warmth: 0,
+    });
   });
 
-  it('every other mode keeps the shipped look', () => {
-    for (const p of Object.values(PALETTES)) {
-      expect(gradeForMode('overview', base, p)).toEqual({
-        ...applyProfile(base, p),
-        warmth: shipped,
-      });
-    }
-  });
-
-  it('leaving walk mode puts the warmth back', () => {
-    // setGrade merges, so replay that: overview, street, overview.
-    const uniforms: Record<string, number> = {};
-    for (const mode of ['overview', 'walk', 'overview']) {
-      Object.assign(uniforms, gradeForMode(mode, base, PALETTES.trueToLife));
-    }
-    expect(uniforms.warmth).toBe(shipped);
+  it('every other mode keeps the look that has been on screen', () => {
+    const shipped = makeGradeUniforms();
+    expect(gradeForMode('overview')).toEqual({
+      saturation: shipped.saturation.value,
+      contrast: shipped.contrast.value,
+      vignette: shipped.vignette.value,
+      warmth: shipped.warmth.value,
+    });
   });
 });

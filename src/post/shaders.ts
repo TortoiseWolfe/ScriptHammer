@@ -73,9 +73,6 @@ export function makeTiltShiftUniforms() {
     maxBlur: { value: 3.2 },
   };
 }
-/** The grade's red-up, blue-down push. Every look uses it except walk mode. */
-export const GRADE_WARMTH = 0.05;
-
 export function makeGradeUniforms() {
   return {
     tDiffuse: { value: null },
@@ -83,7 +80,7 @@ export function makeGradeUniforms() {
     contrast: { value: 1.07 },
     exposure: { value: 1.03 },
     vignette: { value: 0.34 },
-    warmth: { value: GRADE_WARMTH },
+    warmth: { value: 0.05 },
     lift: { value: 0.0 },
     grain: { value: 0.025 },
     time: { value: 0 },
