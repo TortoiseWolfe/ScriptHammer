@@ -91,7 +91,7 @@
         "look": [-61, 28, -1153],
         "dwell": 5,
         "name": "Lupton Building",
-        "blurb": "1010 Georgia Ave. Built about 1910 per the county assessor card; The Enterprise Center is in Suite 300. This model is measured from USGS LiDAR, not drawn by hand."
+        "blurb": "1010 Georgia Ave. Built about 1910 per the county assessor card; The Enterprise Center is in Suite 300. The shape is measured from USGS LiDAR; the windows, doors and brick are drawn by hand from street photos."
       }
     ],
     "trolley": [
@@ -107,7 +107,7 @@
     },
     "venueModel": {
       "name": "Lupton Building",
-      "file": "venue/lupton-venue.glb",
+      "file": "venue/lupton-building.glb",
       "lat": 35.04359627,
       "lon": -85.30953,
       "headingDeg": 0.9714,
@@ -115,7 +115,7 @@
       "anchorLat": 35.04426,
       "anchorLon": -85.308694,
       "hideBuildingIds": [150237332],
-      "source": "Roof surface cell by cell from USGS 3DEP LiDAR, walls dropped from the LiDAR drip line. USGS data is public domain; no Google or 3D Warehouse content."
+      "source": "Walls and roof heights from USGS 3DEP LiDAR (public domain). Windows, doors, stone and brick modelled by hand, measured from Mapillary street photos by jarielj (CC BY-SA); no photo pixels are in the file. No Google or 3D Warehouse content."
     },
     "water": true,
     "hasHouse": false

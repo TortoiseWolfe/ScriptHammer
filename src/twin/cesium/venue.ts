@@ -30,6 +30,12 @@ import type { VenueModel } from '@/lib/manifest';
 /** Cesium.Axis name to pass as `forwardAxis` (see the note above). */
 export const VENUE_FORWARD_AXIS = 'X' as const;
 
+/**
+ * Even light from every side: nine spherical-harmonic coefficients, only the
+ * constant one set. 0.5 was picked by eye against 1, which washed out the shading.
+ */
+export const VENUE_SKY_LIGHT = [0.5, 0, 0, 0, 0, 0, 0, 0, 0] as const;
+
 const DEG = Math.PI / 180;
 
 export interface VenuePlacement {

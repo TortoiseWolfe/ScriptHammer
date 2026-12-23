@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import {
   VENUE_FORWARD_AXIS,
   glbPointToLonLat,
@@ -33,7 +34,7 @@ const readJson = <T>(rel: string) =>
 // or the manifest fails here, not as a model that quietly sits 90 m away.
 const LUPTON: VenueModel = {
   name: 'Lupton Building',
-  file: 'venue/lupton-venue.glb',
+  file: 'venue/lupton-building.glb',
   lat: 35.04359627,
   lon: -85.30953,
   headingDeg: 0.9714,
@@ -124,7 +125,7 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(manifest.site.venueModel).toEqual(
       expect.objectContaining({
         name: 'Lupton Building',
-        file: 'venue/lupton-venue.glb',
+        file: 'venue/lupton-building.glb',
         lat: 35.04359627,
         lon: -85.30953,
         headingDeg: 0.9714,
@@ -142,9 +143,15 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(manifest.site.venueModel).toEqual(block.venueModel);
     expect(manifest.site.tour).toEqual(block.tour);
   });
-  it('points at a GLB that is in the repo and is the measured one', () => {
+  it('points at a GLB that is in the repo and is the hand-built one', () => {
     const glb = read(`public/twins/chatt/${manifest.site.venueModel!.file}`);
-    expect(glb.length).toBe(224172);
+    expect(glb.length).toBe(343148);
+    expect(createHash('sha256').update(glb).digest('hex')).toBe(
+      'c07b86b307dc9b1e16bdfcb398f64e4276270f190504059daa49efce6dabbc67'
+    );
+  });
+  it('keeps the plain LiDAR model beside it, unchanged, to go back to', () => {
+    const glb = read('public/twins/chatt/venue/lupton-venue.glb');
     expect(createHash('sha256').update(glb).digest('hex')).toBe(
       '23b6bd9439a73ed05ff7f749527f3465bc3b6f9f86c9a6b34aa0852930b462cb'
     );
@@ -170,9 +177,17 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
 // falls on them.
 
 interface Gltf {
-  nodes: { name?: string; scale?: number[] }[];
+  scenes: { nodes: number[] }[];
+  nodes: {
+    mesh?: number;
+    children?: number[];
+    scale?: number[];
+    rotation?: number[];
+    translation?: number[];
+  }[];
   meshes: { primitives: { attributes: { POSITION: number } }[] }[];
-  accessors: { min?: number[]; max?: number[] }[];
+  accessors: { bufferView: number; byteOffset?: number; count: number }[];
+  bufferViews: { byteOffset?: number; byteStride?: number }[];
 }
 
 function glbExtentsMetres(rel: string) {
@@ -181,19 +196,45 @@ function glbExtentsMetres(rel: string) {
   const jsonLen = buf.readUInt32LE(12);
   expect(buf.readUInt32LE(16)).toBe(0x4e4f534a); // 'JSON'
   const g = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as Gltf;
-  const root = g.nodes.find((n) => n.name === 'SketchUp');
-  const s = root?.scale?.[0] ?? 1; // inches -> metres on the root node
+  const bin = 20 + jsonLen + 8; // past the BIN chunk's own header
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (const m of g.meshes) {
-    for (const p of m.primitives) {
-      const a = g.accessors[p.attributes.POSITION];
-      for (let i = 0; i < 3; i++) {
-        lo[i] = Math.min(lo[i], a.min![i] * s);
-        hi[i] = Math.max(hi[i], a.max![i] * s);
+  // Every vertex through its nodes' transforms. The accessors' min/max would
+  // not do: the facade node is turned, and a turned box is bigger than what is
+  // in it.
+  const visit = (index: number, toScene: (p: Vector3) => Vector3) => {
+    const node = g.nodes[index];
+    const m = new Matrix4().compose(
+      new Vector3(...(node.translation ?? [0, 0, 0])),
+      new Quaternion(...(node.rotation ?? [0, 0, 0, 1])),
+      new Vector3(...(node.scale ?? [1, 1, 1]))
+    );
+    const place = (p: Vector3) => toScene(p.applyMatrix4(m));
+    if (node.mesh !== undefined) {
+      for (const prim of g.meshes[node.mesh].primitives) {
+        const a = g.accessors[prim.attributes.POSITION];
+        const view = g.bufferViews[a.bufferView];
+        const at = bin + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+        const stride = view.byteStride ?? 12;
+        for (let k = 0; k < a.count; k++) {
+          const o = at + k * stride;
+          const p = place(
+            new Vector3(
+              buf.readFloatLE(o),
+              buf.readFloatLE(o + 4),
+              buf.readFloatLE(o + 8)
+            )
+          ).toArray();
+          for (let i = 0; i < 3; i++) {
+            lo[i] = Math.min(lo[i], p[i]);
+            hi[i] = Math.max(hi[i], p[i]);
+          }
+        }
       }
     }
-  }
+    for (const child of node.children ?? []) visit(child, place);
+  };
+  for (const n of g.scenes[0].nodes) visit(n, (p) => p);
   return { lo, hi };
 }
 
@@ -209,10 +250,13 @@ describe('the model lands on the Lupton outline', () => {
   )!;
   const { lo, hi } = glbExtentsMetres(`public/twins/chatt/${venue.file}`);
 
-  it('reads the GLB as the 52.6 x 33.1 x 28.6 m object it is described as', () => {
-    expect(hi[0] - lo[0]).toBeCloseTo(52.58, 1);
-    expect(hi[2] - lo[2]).toBeCloseTo(33.08, 1);
-    expect(hi[1] - lo[1]).toBeCloseTo(28.56, 1);
+  it('reads the GLB as the 53.4 x 34.5 x 29.4 m object it is described as', () => {
+    expect(hi[0] - lo[0]).toBeCloseTo(53.43, 1);
+    expect(hi[2] - lo[2]).toBeCloseTo(34.45, 1);
+    // 28.56 m to the top of the roof, and 0.84 m of base below the zero, so no
+    // gap opens where the pavement falls away
+    expect(hi[1]).toBeCloseTo(28.56, 1);
+    expect(lo[1]).toBeCloseTo(-0.84, 1);
   });
 
   // Turn the OSM outline into the GLB's own frame (the inverse of the

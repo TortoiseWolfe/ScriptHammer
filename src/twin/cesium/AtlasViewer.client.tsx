@@ -26,7 +26,12 @@ import {
   type TerrainGrid,
 } from '@/lib/manifest';
 import { createBakedTerrainProvider, sampleEllipsoidalM } from './terrain';
-import { venuePlacement, withoutHidden, VENUE_FORWARD_AXIS } from './venue';
+import {
+  venuePlacement,
+  withoutHidden,
+  VENUE_FORWARD_AXIS,
+  VENUE_SKY_LIGHT,
+} from './venue';
 import { fetchLiveBuildings, atlasBoxFor } from './overpass';
 import {
   landmarkStops,
@@ -511,7 +516,7 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         // is. Optional: a manifest without `venueModel` never enters this block,
         // so the atlas draws exactly what it drew before. Not awaited — the
         // baked layer is already up and the wide set below must not wait on a
-        // 224 KB glTF. See venue.ts for the axis convention and the numbers.
+        // 343 KB glTF. See venue.ts for the axis convention and the numbers.
         const venue = manifest.site.venueModel;
         if (venue) {
           const placement = venuePlacement(venue, sample);
@@ -539,6 +544,13 @@ export default function AtlasViewer({ slug }: { slug: string }) {
                 model.destroy();
                 return;
               }
+              // Cesium lights a model from the sky at the visitor's own clock.
+              // This front faces west, so it went nearly black every morning.
+              // A steady, even sky keeps the brick its own colour at any hour;
+              // the sun still shades the sides.
+              model.environmentMapManager.enabled = false;
+              model.imageBasedLighting.sphericalHarmonicCoefficients =
+                VENUE_SKY_LIGHT.map((c) => new Cesium.Cartesian3(c, c, c));
               // Hide the OSM outline only once the model is really there, then
               // redraw the buildings without it.
               model.readyEvent.addEventListener(() => {
