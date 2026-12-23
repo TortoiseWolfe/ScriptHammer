@@ -115,6 +115,68 @@ describe('withoutHidden: the OSM hide', () => {
   });
 });
 
+/** The street file's own block ground, as lon/lat triangles. */
+function groundTriangles(rel: string) {
+  const buf = read(rel);
+  const jsonLen = buf.readUInt32LE(12);
+  const g = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+    nodes: {
+      name?: string;
+      mesh?: number;
+      translation?: number[];
+      rotation?: number[];
+    }[];
+    meshes: {
+      primitives: { attributes: { POSITION: number }; indices: number }[];
+    }[];
+    accessors: {
+      bufferView: number;
+      byteOffset?: number;
+      count: number;
+      componentType: number;
+    }[];
+    bufferViews: { byteOffset?: number; byteStride?: number }[];
+  };
+  const start = (a: number) => {
+    const acc = g.accessors[a];
+    const view = g.bufferViews[acc.bufferView];
+    return 28 + jsonLen + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+  };
+  const venue = validateManifest(
+    readJson('public/twins/chatt/manifest.json'),
+    'chatt'
+  ).site.venueModel!;
+  const mesh = g.nodes.find((n) => n.name === 'ground_around_block')!.mesh!;
+  // Only the root is placed; it carries the street's frame into the building's.
+  const root = g.nodes.find((n) => n.name === 'lupton_street')!;
+  const toBuilding = new Matrix4().compose(
+    new Vector3().fromArray(root.translation!),
+    new Quaternion().fromArray(root.rotation!),
+    new Vector3(1, 1, 1)
+  );
+  return g.meshes[mesh].primitives.flatMap((p) => {
+    const pos = start(p.attributes.POSITION);
+    const view = g.bufferViews[g.accessors[p.attributes.POSITION].bufferView];
+    const idx = g.accessors[p.indices];
+    const wide = idx.componentType === 5125;
+    const point = (i: number): [number, number] => {
+      const at = start(p.indices) + i * (wide ? 4 : 2);
+      const v = wide ? buf.readUInt32LE(at) : buf.readUInt16LE(at);
+      const o = pos + v * (view.byteStride ?? 12);
+      const p3 = new Vector3(
+        buf.readFloatLE(o),
+        buf.readFloatLE(o + 4),
+        buf.readFloatLE(o + 8)
+      ).applyMatrix4(toBuilding);
+      const ll = glbPointToLonLat(venue, [p3.x, p3.y, p3.z]);
+      return [ll.lon, ll.lat];
+    };
+    return Array.from({ length: idx.count / 3 }, (_, i) =>
+      [0, 1, 2].map((c) => point(i * 3 + c))
+    );
+  });
+}
+
 describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
   const manifest = validateManifest(
     readJson('public/twins/chatt/manifest.json'),
@@ -161,7 +223,7 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(street.file).toBe('venue/lupton-street.glb');
     const glb = read(`public/twins/chatt/${street.file}`);
     expect(createHash('sha256').update(glb).digest('hex')).toBe(
-      '2a39ce980a58d091f56d6eda210531489d38ef06b2ccee380edebac090c6deef'
+      '2712a3345a05c023e61e3b0c27624b63214626ceeb27adef58bd4b211e3342ab'
     );
     const gltf = JSON.parse(
       glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')
@@ -171,39 +233,49 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     // Nothing without a source: these wait for a measurement on site.
     expect(
       names.filter((n) =>
-        /^(car|tree|manhole|white_post|planting_beds|neighbor_far)/.test(n)
+        /car|^(tree|manhole|white_post|planting_beds)/.test(n)
       )
     ).toEqual([]);
   });
   it('hides exactly the baked outlines the street draws itself', () => {
     const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
     const ids = manifest.site.venueModel!.street!.hideBuildingIds;
-    expect(ids).toEqual([150237330, 150237349, 66982154]);
+    // North building, Patten Towers, the brick building across the street, the
+    // Solomon Federal Building and the Edney Building.
+    expect(ids).toEqual([150237330, 150237349, 66982154, 66981737, 557103137]);
     for (const id of ids) expect(baked.some((b) => b.id === id)).toBe(true);
   });
-  it('cuts the terrain in front of the Lupton, never under it', () => {
-    const cut = manifest.site.venueModel!.street!.groundCut;
-    const inside = (lon: number, lat: number) => {
-      let hit = false;
-      for (let i = 0, j = cut.length - 1; i < cut.length; j = i++) {
-        const [x1, y1] = cut[i];
-        const [x2, y2] = cut[j];
-        if (
-          y1 > lat !== y2 > lat &&
-          lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1
-        )
-          hit = !hit;
+  it('cuts the terrain only where the street file has ground of its own', () => {
+    // A cut with nothing under it is a hole in the map.
+    const { groundCut: cut, file } = manifest.site.venueModel!.street!;
+    const ground = groundTriangles(`public/twins/chatt/${file}`);
+    const covered = (lon: number, lat: number) =>
+      ground.some((t) => {
+        const side = [0, 1, 2].map((i) => {
+          const [ax, ay] = t[i];
+          const [bx, by] = t[(i + 1) % 3];
+          return (bx - ax) * (lat - ay) - (by - ay) * (lon - ax);
+        });
+        return side.every((v) => v >= 0) || side.every((v) => v <= 0);
+      });
+    // The probe can say no: a kilometre north there is no street ground.
+    expect(covered(cut[0][0], cut[0][1] + 0.01)).toBe(false);
+    // Four corners, so a grid between them reaches everything the cut removes.
+    expect(cut).toHaveLength(4);
+    const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+    const bare: string[] = [];
+    for (let i = 0; i <= 20; i++)
+      for (let k = 0; k <= 20; k++) {
+        const [lon, lat] = [0, 1].map((c) =>
+          mix(
+            mix(cut[0][c], cut[1][c], i / 20),
+            mix(cut[3][c], cut[2][c], i / 20),
+            k / 20
+          )
+        );
+        if (!covered(lon, lat)) bare.push(`${lon},${lat}`);
       }
-      return hit;
-    };
-    const at = (x: number, z: number) => {
-      const p = glbPointToLonLat(manifest.site.venueModel!, [x, 0, z]);
-      return inside(p.lon, p.lat);
-    };
-    // The front door is at (53.97, -88.46); the street runs out from it along
-    // (-0.916, -0.402). 8 m out is the road, 8 m in is the lobby.
-    expect(at(53.97 - 8 * 0.916, -88.46 - 8 * 0.402)).toBe(true);
-    expect(at(53.97 + 8 * 0.916, -88.46 + 8 * 0.402)).toBe(false);
+    expect(bare).toEqual([]);
   });
   it('hides a way that really is in the baked buildings, and only that one', () => {
     const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
