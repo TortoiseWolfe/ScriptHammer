@@ -40,6 +40,9 @@ const PHOTOS = 'window positions read off the front photograph';
 const PLAN =
   'a ground-level plan, good to 5 percent, carried up from the level below';
 const PICTURE = 'read from one picture of the real space';
+const SCAN = 'a 3D scan of the room, good to about 0.5 m';
+const SIDE_WINDOW =
+  'the scan shows windows on this wall; where along it is a guess';
 const NO_SOURCE = 'no source: a plausible size';
 
 export const DIMENSIONS = {
@@ -69,11 +72,16 @@ export const DIMENSIONS = {
   liftDoorHeight: guessed(2.3, NO_SOURCE),
   upperCeiling: guessed(3.35, 'floor to floor is about 3.85 m on the photos'),
   partitionX: guessed(2.85, PICTURE),
-  roomLength: guessed(16, NO_SOURCE),
-  roomWidensAt: guessed(4, PICTURE),
-  suiteDoorFromFront: guessed(12, PICTURE),
+  classroomDepth: guessed(7.6, SCAN),
+  loungeWidth: guessed(5.5, SCAN),
+  loungeReach: guessed(14.6, SCAN),
+  suiteDoorX: guessed(
+    3.6,
+    'a dark red door in a room picture; which wall it is in is a guess'
+  ),
   suiteDoorWidth: guessed(1.1, NO_SOURCE),
   columnSpacing: guessed(4.0, PLAN),
+  sideWindowWidth: guessed(1.2, NO_SOURCE),
   windowSill: guessed(0.79, 'third-floor level itself is a guess (9.5 m up)'),
   windowHeight: measured(2.43, PHOTOS),
 } satisfies Record<string, Dimension>;
@@ -84,6 +92,13 @@ export const FRONT_WINDOWS: ReadonlyArray<readonly [number, number]> = [
   [6.196, 8.633],
   [10.625, 13.109],
 ].map(([a, b]) => [a - 14.85 / 2, b - 14.85 / 2] as const);
+
+/**
+ * Third-floor side windows, as distances along z. The scan shows at least
+ * this many on each wall; north is the lounge side, which is inferred.
+ */
+export const NORTH_WINDOWS: readonly number[] = [-12.6, -8.6, -4.6];
+export const SOUTH_WINDOWS: readonly number[] = [-2.4, -5.4];
 
 export interface Part {
   id: string;
@@ -146,9 +161,11 @@ const LIFT_DOOR_HALF = d.liftDoorWidth.value / 2;
 
 const PARTITION = d.partitionX.value;
 const HALL_WEST = PARTITION + 0.15;
-const ROOM_BACK = -d.roomLength.value;
-const WIDENS = -d.roomWidensAt.value;
-const SUITE_Z = -d.suiteDoorFromFront.value;
+/** Inside face of the classroom's back wall. */
+const ROOM_BACK = -d.classroomDepth.value;
+const LEG_EDGE = -IN + d.loungeWidth.value;
+const LEG_BACK = -d.loungeReach.value;
+const SUITE_X = d.suiteDoorX.value;
 const SUITE_DOOR_HALF = d.suiteDoorWidth.value / 2;
 const BACK = -d.lobbyBack.value;
 
@@ -476,7 +493,73 @@ function groundFloor(): Part[] {
   return parts;
 }
 
-/** Lift landing, hallway on the south side, and Suite 300 at the front. */
+/** A wall running front to back with window openings in it. */
+function sideWall(
+  box: Box,
+  side: 'north' | 'south',
+  z: Span,
+  centres: readonly number[],
+  level: { sill: number; head: number; ceiling: number; brick: string },
+  arched?: number
+) {
+  const { sill, head, ceiling, brick } = level;
+  const out = side === 'north' ? -1 : 1;
+  const at = (a: number, b: number): Span =>
+    out < 0 ? [-b, -a] : [a, b];
+  const x = at(IN, HALF);
+  const half = d.sideWindowWidth.value / 2;
+  const seen = { basis: SCAN };
+  box(`${side}-below`, x, [0, sill], z, brick, seen);
+  box(`${side}-above`, x, [head, ceiling], z, brick, seen);
+  let from = z[0];
+  [...centres]
+    .sort((a, b) => a - b)
+    .forEach((centre, i) => {
+      const a = centre - half;
+      const b = centre + half;
+      box(`${side}-pier-${i}`, x, [sill, head], [from, a], brick, seen);
+      box(
+        `window-${side}-${i}`,
+        at(IN + 0.3, IN + 0.32),
+        [sill, head],
+        [a, b],
+        '#bfe1f2',
+        { basis: SIDE_WINDOW }
+      );
+      if (centre === arched) {
+        // Brick steps in the top corners stand in for the arch.
+        for (const [step, [drop, reach]] of [
+          [0.45, 0.14],
+          [0.22, 0.32],
+        ].entries()) {
+          for (const [end, span] of [
+            ['a', [a, a + reach]],
+            ['b', [b - reach, b]],
+          ] as const) {
+            box(
+              `arch-${step}-${end}`,
+              at(IN + 0.26, IN + 0.3),
+              [head - drop, head],
+              [span[0], span[1]],
+              brick,
+              { ...DECOR, basis: SIDE_WINDOW }
+            );
+          }
+        }
+      }
+      from = b;
+    });
+  box(
+    `${side}-pier-${centres.length}`,
+    x,
+    [sill, head],
+    [from, z[1]],
+    brick,
+    seen
+  );
+}
+
+/** Lift landing, hallway on the south side, and Suite 300. */
 function thirdFloor(): Part[] {
   const { parts, box } = build(3);
   const ceiling = d.upperCeiling.value;
@@ -485,13 +568,18 @@ function thirdFloor(): Part[] {
   const brick = '#a65f48';
   const cream = '#e4d9c0';
   const timber = '#8a5a33';
+  const floor = '#93704c';
+  const boards = '#b99068';
   const front: Span = [-T, 0];
   const windows = { guess: false, basis: PHOTOS };
   const seen = { basis: PICTURE };
+  const scanned = { basis: SCAN };
+  // The room's own back wall, 0.15 m thick, behind its inside face.
+  const backWall: Span = [ROOM_BACK - 0.15, ROOM_BACK];
 
   // Hallway.
-  const hallZ: Span = [BACK, WIDENS - 0.15];
-  box('hall-floor', [PARTITION, LIFT_X], [-0.2, 0], hallZ, '#6d6558');
+  const hallZ: Span = [BACK, backWall[0]];
+  box('hall-floor', [PARTITION, LIFT_X], [-0.2, 0], [BACK, ROOM_BACK], '#6d6558');
   box(
     'hall-ceiling',
     [HALL_WEST, LIFT_X],
@@ -501,13 +589,7 @@ function thirdFloor(): Part[] {
     DECOR
   );
   box('hall-end', [HALL_WEST, LIFT_X], [0, ceiling], [BACK - 0.2, BACK], cream);
-  box(
-    'hall-west-back',
-    [PARTITION, HALL_WEST],
-    [0, ceiling],
-    [BACK, ROOM_BACK],
-    cream
-  );
+  box('hall-west', [PARTITION, HALL_WEST], [0, ceiling], hallZ, cream);
   box(
     'stair-door',
     [LIFT_X - 0.03, LIFT_X],
@@ -518,127 +600,105 @@ function thirdFloor(): Part[] {
   );
   lift(box, ceiling, hallZ, '#c9bb9d');
 
-  // Partition between hallway and room, with the red door's opening.
-  const partition: Span = [PARTITION, HALL_WEST];
-  const before = SUITE_Z - SUITE_DOOR_HALF;
-  const after = SUITE_Z + SUITE_DOOR_HALF;
+  // Suite 300 is L-shaped: a classroom across the front, and a lounge leg
+  // running back along the north side.
+  box('suite-floor', [-IN, IN], [-0.2, 0], [ROOM_BACK, -T], floor, scanned);
   box(
-    'partition-back',
-    partition,
-    [0, ceiling],
-    [ROOM_BACK, before],
-    cream,
-    seen
+    'lounge-floor',
+    [-IN, LEG_EDGE],
+    [-0.2, 0],
+    [LEG_BACK, ROOM_BACK],
+    floor,
+    scanned
   );
-  box('partition-front', partition, [0, ceiling], [after, WIDENS], cream, seen);
   box(
-    'partition-top',
-    partition,
-    [d.liftDoorHeight.value, ceiling],
+    'suite-ceiling',
+    [-IN, IN],
+    [ceiling, ceiling + 0.2],
+    [ROOM_BACK, -T],
+    boards,
+    { ...DECOR, ...seen }
+  );
+  box(
+    'lounge-ceiling',
+    [-IN, LEG_EDGE],
+    [ceiling, ceiling + 0.2],
+    [LEG_BACK, ROOM_BACK],
+    boards,
+    { ...DECOR, ...seen }
+  );
+
+  // The back of the classroom, with the red door's opening into the hallway.
+  const before = SUITE_X - SUITE_DOOR_HALF;
+  const after = SUITE_X + SUITE_DOOR_HALF;
+  box('room-back-north', [LEG_EDGE, before], [0, ceiling], backWall, cream);
+  box('room-back-south', [after, IN], [0, ceiling], backWall, cream);
+  box(
+    'room-back-top',
     [before, after],
-    cream,
-    seen
+    [d.liftDoorHeight.value, ceiling],
+    backWall,
+    cream
   );
   box(
-    'partition-return',
-    [PARTITION, IN],
+    'lounge-inner',
+    [LEG_EDGE, LEG_EDGE + 0.15],
     [0, ceiling],
-    [WIDENS - 0.15, WIDENS],
+    [LEG_BACK, backWall[0]],
     cream,
-    seen
+    scanned
   );
   box(
-    'wall-tv',
-    [PARTITION - 0.08, PARTITION],
-    [1.3, 2.2],
-    [-8.6, -7.0],
-    '#15171a',
-    { ...DECOR, ...seen }
-  );
-  box(
-    'thermostat',
-    [PARTITION - 0.03, PARTITION],
-    [1.35, 1.5],
-    [-10.9, -10.75],
-    '#f4f1e8',
-    { ...DECOR, ...seen }
+    'lounge-end',
+    [-IN, LEG_EDGE + 0.15],
+    [0, ceiling],
+    [LEG_BACK - 0.2, LEG_BACK],
+    brick,
+    scanned
   );
   box(
     'fire-pull',
-    [PARTITION - 0.04, PARTITION],
+    [before - 0.3, before - 0.2],
     [1.15, 1.35],
-    [-11.1, -11.0],
+    [ROOM_BACK, ROOM_BACK + 0.04],
     '#c22d22',
     { ...DECOR, ...seen }
   );
 
-  // Suite 300.
-  box(
-    'suite-floor',
-    [-IN, PARTITION],
-    [-0.2, 0],
-    [ROOM_BACK, -T],
-    '#93704c',
-    seen
+  const level = { sill, head, ceiling, brick };
+  sideWall(box, 'north', [LEG_BACK, -T], NORTH_WINDOWS, level);
+  sideWall(
+    box,
+    'south',
+    [backWall[0], -T],
+    SOUTH_WINDOWS,
+    level,
+    SOUTH_WINDOWS[1]
   );
-  box(
-    'suite-floor-bay',
-    [PARTITION, IN],
-    [-0.2, 0],
-    [WIDENS, -T],
-    '#93704c',
-    seen
-  );
-  box(
-    'suite-ceiling',
-    [-IN, PARTITION],
-    [ceiling, ceiling + 0.2],
-    [ROOM_BACK, -T],
-    '#b99068',
-    { ...DECOR, ...seen }
-  );
-  box(
-    'suite-ceiling-bay',
-    [PARTITION, IN],
-    [ceiling, ceiling + 0.2],
-    [WIDENS, -T],
-    '#b99068',
-    { ...DECOR, ...seen }
-  );
-  box('suite-north', [-HALF, -IN], [0, ceiling], [ROOM_BACK, -T], brick, seen);
-  box('suite-south', [IN, HALF], [0, ceiling], [WIDENS, -T], brick);
-  box(
-    'suite-back',
-    [-IN, PARTITION],
-    [0, ceiling],
-    [ROOM_BACK - 0.2, ROOM_BACK],
-    brick
-  );
-  box('blocked-opening', [-IN, -IN + 0.03], [0, 2.4], [-9.6, -8.2], '#7d4535', {
-    ...DECOR,
-    ...seen,
-  });
 
   // Round timber columns in two rows, drawn square, with the beams on them.
   const gap = d.columnSpacing.value;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const z = -2.6 - i * gap;
+    const inClassroom = z > ROOM_BACK;
     for (const [row, x] of [
-      ['north', -2.37],
-      ['south', 2.45],
+      ['north', -2.35],
+      ['south', 2.75],
     ] as const) {
+      // Only the north row runs on into the lounge.
+      if (row === 'south' && !inClassroom) continue;
       box(
         `column-${row}-${i}`,
         [x - 0.14, x + 0.14],
         [0, ceiling],
         [z - 0.14, z + 0.14],
         timber,
-        seen
+        { basis: PLAN }
       );
     }
     box(
       `beam-${i}`,
-      [-IN, PARTITION],
+      [-IN, inClassroom ? IN : LEG_EDGE],
       [ceiling - 0.28, ceiling],
       [z - 0.12, z + 0.12],
       timber,
@@ -649,7 +709,7 @@ function thirdFloor(): Part[] {
     'duct',
     [-4.6, -4.1],
     [ceiling - 0.62, ceiling - 0.3],
-    [ROOM_BACK, -0.8],
+    [LEG_BACK, -0.8],
     '#b9bec4',
     { ...DECOR, ...seen }
   );
@@ -661,12 +721,16 @@ function thirdFloor(): Part[] {
     '#b3372c',
     { ...DECOR, ...seen }
   );
-  for (const [i, x] of [-1.2, 1.2].entries()) {
+  for (const [i, [x, from, to]] of [
+    [-1.2, -7, -1.5],
+    [1.2, -7, -1.5],
+    [-3.8, -13.5, -8.5],
+  ].entries()) {
     box(
       `light-${i}`,
       [x - 0.06, x + 0.06],
       [ceiling - 0.4, ceiling - 0.34],
-      [-12, -3],
+      [from, to],
       '#fff6dc',
       { ...DECOR, ...seen }
     );
@@ -706,10 +770,30 @@ function thirdFloor(): Part[] {
   });
   box('front-pier-3', [left, HALF], [sill, head], front, brick, windows);
 
-  // A meeting table running towards the windows. Furniture is invented.
-  box('table-top', [-0.65, 0.65], [0.72, 0.8], [-9.2, -5.0], '#5a3b24');
-  box('table-base', [-0.3, 0.3], [0, 0.72], [-8.6, -5.6], '#3f2a1a');
-  [-8.6, -7.6, -6.6, -5.6].forEach((z, i) => {
+  // Televisions on stands between the window pairs.
+  for (const [i, x] of [-2.25, 2.2].entries()) {
+    box(
+      `tv-stand-${i}`,
+      [x - 0.06, x + 0.06],
+      [0, 1.1],
+      [-0.86, -0.74],
+      '#3a3d40',
+      seen
+    );
+    box(
+      `tv-${i}`,
+      [x - 0.65, x + 0.65],
+      [1.1, 1.85],
+      [-0.84, -0.76],
+      '#15171a',
+      { ...DECOR, ...seen }
+    );
+  }
+
+  // A classroom table running towards the windows. Furniture is invented.
+  box('table-top', [-0.65, 0.65], [0.72, 0.8], [-5.6, -2.4], '#5a3b24');
+  box('table-base', [-0.3, 0.3], [0, 0.72], [-5.0, -3.0], '#3f2a1a');
+  [-5.0, -4.0, -3.0].forEach((z, i) => {
     for (const [side, x, back] of [
       ['north', -1.0, -1.22],
       ['south', 1.0, 1.22],
@@ -729,6 +813,24 @@ function thirdFloor(): Part[] {
         '#2f4750'
       );
     }
+  });
+
+  // Armchairs down the lounge leg.
+  [-9.6, -11.4, -13.2].forEach((z, i) => {
+    box(
+      `armchair-${i}`,
+      [-6.1, -5.3],
+      [0, 0.45],
+      [z - 0.4, z + 0.4],
+      '#6b4a3a'
+    );
+    box(
+      `armchair-${i}-back`,
+      [-6.3, -6.1],
+      [0, 0.95],
+      [z - 0.4, z + 0.4],
+      '#6b4a3a'
+    );
   });
   return parts;
 }
@@ -798,13 +900,13 @@ export const DOORS: Record<Level, Door[]> = {
     door({
       id: 'suite',
       level: 3,
-      x: PARTITION + 0.075,
-      z: SUITE_Z,
-      across: 'z',
+      x: SUITE_X,
+      z: ROOM_BACK - 0.075,
+      across: 'x',
       width: d.suiteDoorWidth.value,
       height: d.liftDoorHeight.value,
       color: '#6e1f1f',
-      basis: 'a dark red door in the room picture; its position is guessed',
+      basis: 'a dark red door in a room picture; its position is guessed',
     }),
   ],
 };

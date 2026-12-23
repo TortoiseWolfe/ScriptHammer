@@ -22,7 +22,13 @@ import { makeWalkMove } from '@/stage/embodiedWalk';
 import { Rig } from '@/stage/Rig';
 import { loadGuide, type Guide } from './guide';
 import { idleRide, pressFloor, stepRide, type Phase, type Ride } from './ride';
-import { insideLiftCar, listGuesses, SPAWN, type Level } from './scene';
+import {
+  DIMENSIONS,
+  insideLiftCar,
+  listGuesses,
+  SPAWN,
+  type Level,
+} from './scene';
 import { LuptonWorld } from './world';
 
 interface Hud {
@@ -55,7 +61,9 @@ function placeName({ level, inCar, phase }: Hud, x: number, z: number): string {
   if (phase === 'opening') return 'Doors opening';
   if (inCar) return `In the elevator, floor ${level}`;
   if (level === 3)
-    return x < 2.9 ? 'Suite 300, the meeting room' : 'Third-floor hallway';
+    return x > 2.9 && z < -DIMENSIONS.classroomDepth.value
+      ? 'Third-floor hallway'
+      : 'Suite 300, the meeting room';
   if (z > 0) return 'Outside the front door';
   return z > -5.7 ? 'Front stair' : 'First-floor lobby';
 }
@@ -382,7 +390,8 @@ export default function LuptonWalk() {
               <p className="mt-2">
                 This is a rough sketch. The outline and front windows are
                 measured. The stair, elevator and columns follow a plan of the
-                level below, and most other sizes are guesses.
+                level below, and the meeting room&apos;s L shape follows a 3D
+                scan of it. Most other sizes are guesses.
               </p>
               <ul
                 // It scrolls, so the keyboard has to be able to reach it.

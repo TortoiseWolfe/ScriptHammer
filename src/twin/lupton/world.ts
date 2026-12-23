@@ -45,7 +45,7 @@ function partMesh(part: Part): Mesh {
   const [x0, y0, z0] = part.min;
   const [x1, y1, z1] = part.max;
   const geometry = new BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-  const glass = /^L3-window-\d+$/.test(part.id);
+  const glass = /^L3-window-((north|south)-)?\d+$/.test(part.id);
   const material = glass
     ? new MeshBasicMaterial({ color: part.color })
     : new MeshLambertMaterial({ color: part.color });
