@@ -88,14 +88,14 @@
       "look": [-273, 20, -2424],
       "dwell": 5,
       "name": "Tennessee Aquarium",
-      "blurb": "Opened 1992 \u2014 the world's largest freshwater aquarium at the time."
+      "blurb": "Opened 1992 — the world's largest freshwater aquarium at the time."
     },
     {
       "pos": [-40, 240, -2360],
       "look": [68, 18, -2726],
       "dwell": 5,
       "name": "Walnut Street Bridge",
-      "blurb": "1890 truss bridge, 2,376 ft \u2014 one of the longest pedestrian bridges in the world."
+      "blurb": "1890 truss bridge, 2,376 ft — one of the longest pedestrian bridges in the world."
     },
     {
       "pos": [20, 250, -2560],
@@ -109,14 +109,14 @@
       "look": [-382, 30, -1614],
       "dwell": 5,
       "name": "Republic Centre",
-      "blurb": "At 300 ft / 21 floors, Chattanooga's tallest building \u2014 the downtown skyline's anchor."
+      "blurb": "At 300 ft / 21 floors, Chattanooga's tallest building — the downtown skyline's anchor."
     },
     {
       "pos": [120, 300, 120],
       "look": [40, 20, -600],
       "dwell": 4.5,
       "name": "Downtown Core",
-      "blurb": "The Broad & Market Street grid \u2014 the dense heart of downtown, laid out in 1839."
+      "blurb": "The Broad & Market Street grid — the dense heart of downtown, laid out in 1839."
     },
     {
       "pos": [120, 330, 200],
@@ -162,7 +162,7 @@
     "slug": "east-main-street-chattanooga",
     "lat": 35.0212761,
     "lon": -85.2672533,
-    "label": "1887 Victorian \u2014 As-Built"
+    "label": "1887 Victorian — As-Built"
   },
   "venueModel": {
     "name": "Lupton Building",
@@ -174,6 +174,48 @@
     "anchorLat": 35.04426,
     "anchorLon": -85.308694,
     "hideBuildingIds": [150237332],
+    "street": {
+      "file": "venue/lupton-street.glb",
+      "hideBuildingIds": [150237330, 150237349, 66982154],
+      "groundCut": [
+        [-85.3092693, 35.0443755],
+        [-85.3092587, 35.0441866],
+        [-85.3092526, 35.0441633],
+        [-85.3092503, 35.0441622],
+        [-85.3092315, 35.0440429],
+        [-85.3092217, 35.0440601],
+        [-85.3092093, 35.0440743],
+        [-85.3091408, 35.0441233],
+        [-85.3091249, 35.0441455],
+        [-85.3091131, 35.0441702],
+        [-85.3090983, 35.044195],
+        [-85.3090914, 35.0441995],
+        [-85.3090802, 35.0442022],
+        [-85.3090782, 35.0442017],
+        [-85.3090896, 35.0441984],
+        [-85.3090963, 35.0441941],
+        [-85.309111, 35.0441694],
+        [-85.3091228, 35.0441448],
+        [-85.3091394, 35.0441218],
+        [-85.309202, 35.0440778],
+        [-85.3092092, 35.0440711],
+        [-85.309221, 35.0440568],
+        [-85.3092297, 35.0440416],
+        [-85.3091228, 35.0440011],
+        [-85.3089454, 35.0443184],
+        [-85.3089571, 35.0443233],
+        [-85.3088877, 35.0444474],
+        [-85.3088855, 35.0444471],
+        [-85.3087809, 35.0446341],
+        [-85.3088165, 35.0446478],
+        [-85.3087915, 35.0446927],
+        [-85.308879, 35.0447258],
+        [-85.3089042, 35.044681],
+        [-85.3089341, 35.0446921],
+        [-85.3091131, 35.0443721]
+      ],
+      "source": "Curbs, road, sidewalks, lights and neighbouring buildings measured from USGS 3DEP LiDAR (public domain), City of Chattanooga road edges, OpenStreetMap (ODbL), aerial and street photos; no photo pixels are in the file. Only parts a source shows are drawn: trees, manholes, white posts and planting beds are left out until they are measured on site. Plain grey stands in for the road and sidewalk surface and for the brick building across the street."
+    },
     "source": "Walls and roof heights from USGS 3DEP LiDAR (public domain). Windows, doors, stone and brick modelled by hand, measured from Mapillary street photos by jarielj (CC BY-SA); no photo pixels are in the file. No Google or 3D Warehouse content."
   },
   "wideMpp": 0.5

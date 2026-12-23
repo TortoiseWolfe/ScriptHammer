@@ -156,6 +156,55 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
       '23b6bd9439a73ed05ff7f749527f3465bc3b6f9f86c9a6b34aa0852930b462cb'
     );
   });
+  it('puts the measured street beside it: the checked file, no cars', () => {
+    const street = manifest.site.venueModel!.street!;
+    expect(street.file).toBe('venue/lupton-street.glb');
+    const glb = read(`public/twins/chatt/${street.file}`);
+    expect(createHash('sha256').update(glb).digest('hex')).toBe(
+      '2a39ce980a58d091f56d6eda210531489d38ef06b2ccee380edebac090c6deef'
+    );
+    const gltf = JSON.parse(
+      glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')
+    ) as { nodes: { name?: string }[] };
+    const names = gltf.nodes.map((n) => n.name ?? '');
+    expect(names).toContain('ground_road');
+    // Nothing without a source: these wait for a measurement on site.
+    expect(
+      names.filter((n) =>
+        /^(car|tree|manhole|white_post|planting_beds|neighbor_far)/.test(n)
+      )
+    ).toEqual([]);
+  });
+  it('hides exactly the baked outlines the street draws itself', () => {
+    const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
+    const ids = manifest.site.venueModel!.street!.hideBuildingIds;
+    expect(ids).toEqual([150237330, 150237349, 66982154]);
+    for (const id of ids) expect(baked.some((b) => b.id === id)).toBe(true);
+  });
+  it('cuts the terrain in front of the Lupton, never under it', () => {
+    const cut = manifest.site.venueModel!.street!.groundCut;
+    const inside = (lon: number, lat: number) => {
+      let hit = false;
+      for (let i = 0, j = cut.length - 1; i < cut.length; j = i++) {
+        const [x1, y1] = cut[i];
+        const [x2, y2] = cut[j];
+        if (
+          y1 > lat !== y2 > lat &&
+          lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1
+        )
+          hit = !hit;
+      }
+      return hit;
+    };
+    const at = (x: number, z: number) => {
+      const p = glbPointToLonLat(manifest.site.venueModel!, [x, 0, z]);
+      return inside(p.lon, p.lat);
+    };
+    // The front door is at (53.97, -88.46); the street runs out from it along
+    // (-0.916, -0.402). 8 m out is the road, 8 m in is the lobby.
+    expect(at(53.97 - 8 * 0.916, -88.46 - 8 * 0.402)).toBe(true);
+    expect(at(53.97 + 8 * 0.916, -88.46 + 8 * 0.402)).toBe(false);
+  });
   it('hides a way that really is in the baked buildings, and only that one', () => {
     const baked = readJson<Building[]>('public/twins/chatt/buildings.json');
     const placed = buildingsToWgs84(manifest, baked, manifest.vectorOffsetM);

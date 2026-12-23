@@ -202,6 +202,16 @@ describe('validateManifest: site.venueModel (a measured model on the atlas)', ()
     hideBuildingIds: [123456],
     source: 'synthetic test fixture',
   };
+  const STREET = {
+    file: 'venue/test-street.glb',
+    hideBuildingIds: [234567],
+    groundCut: [
+      [-85.3095, 35.0436],
+      [-85.3094, 35.0436],
+      [-85.3094, 35.0437],
+    ],
+    source: 'synthetic test street',
+  };
   const withVenue = (patch: Record<string, unknown> = {}): Manifest => {
     const m = JSON.parse(JSON.stringify(VALID)) as Manifest;
     m.site.venueModel = {
@@ -270,6 +280,41 @@ describe('validateManifest: site.venueModel (a measured model on the atlas)', ()
   ];
   it.each(BAD)('rejects %s', (_label, patch, message) => {
     expect(() => validateManifest(withVenue(patch), 'chatt')).toThrow(message);
+  });
+
+  it('accepts a street around the building and hands it back untouched', () => {
+    const m = withVenue({ street: STREET });
+    expect(validateManifest(m, 'chatt').site.venueModel?.street).toEqual(
+      STREET
+    );
+  });
+  it.each<[string, unknown, RegExp]>([
+    ['a street that is not an object', 'street', /street must be an object/],
+    [
+      'a street file that climbs out with ..',
+      { ...STREET, file: '../secret.glb' },
+      /street\.file/,
+    ],
+    [
+      'a repeated way id in the street',
+      { ...STREET, hideBuildingIds: [7, 7] },
+      /street\.hideBuildingIds/,
+    ],
+    [
+      'a ground outline of two points',
+      { ...STREET, groundCut: STREET.groundCut.slice(0, 2) },
+      /street\.groundCut/,
+    ],
+    [
+      'a ground outline with lat and lon swapped',
+      { ...STREET, groundCut: STREET.groundCut.map(([a, b]) => [b, a]) },
+      /street\.groundCut/,
+    ],
+    ['a street with no source', { ...STREET, source: '' }, /street\.source/],
+  ])('rejects %s', (_label, street, message) => {
+    expect(() => validateManifest(withVenue({ street }), 'chatt')).toThrow(
+      message
+    );
   });
 });
 

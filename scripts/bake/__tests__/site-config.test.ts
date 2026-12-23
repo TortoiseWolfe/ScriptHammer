@@ -30,6 +30,17 @@ const VENUE = {
   source: 'synthetic test fixture',
 };
 
+const STREET = {
+  file: 'venue/test-street.glb',
+  hideBuildingIds: [234567],
+  groundCut: [
+    [-85.3095, 35.0436],
+    [-85.3094, 35.0436],
+    [-85.3094, 35.0437],
+  ],
+  source: 'synthetic test street',
+};
+
 describe('SiteConfigSchema', () => {
   it('parses a minimal config and applies defaults', () => {
     const cfg = SiteConfigSchema.parse(MINIMAL);
@@ -239,6 +250,22 @@ describe('VenueModelSchema', () => {
     expect(bad({ hideBuildingIds: [1.5] })).toBe(false);
     expect(bad({ hideBuildingIds: [7, 7] })).toBe(false);
     expect(bad({ source: '' })).toBe(false);
+  });
+  it('takes the street around the building, and stays without one', () => {
+    const street = (patch: Record<string, unknown> = {}) =>
+      VenueModelSchema.safeParse({ ...VENUE, street: { ...STREET, ...patch } });
+    expect(street().success).toBe(true); // the control
+    expect(street().data?.street).toEqual(STREET);
+    expect('street' in VenueModelSchema.parse(VENUE)).toBe(false);
+    expect(street({ file: '../outside.glb' }).success).toBe(false);
+    expect(street({ hideBuildingIds: [7, 7] }).success).toBe(false);
+    expect(street({ groundCut: STREET.groundCut.slice(0, 2) }).success).toBe(
+      false
+    );
+    expect(street({ source: '' }).success).toBe(false);
+    // lat and lon the wrong way round: the hole would open somewhere else
+    const swapped = STREET.groundCut.map(([a, b]) => [b, a]);
+    expect(street({ groundCut: swapped }).success).toBe(false);
   });
   it('is declared on the chatt site config the bake reads', () => {
     const v = loadSiteConfig('chatt').venueModel;

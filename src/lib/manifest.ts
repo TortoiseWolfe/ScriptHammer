@@ -30,6 +30,21 @@ export interface SiteFraming {
 }
 
 /**
+ * The measured street around a venue model: a GLB in the building's own frame,
+ * drawn with the building's placement.
+ */
+export interface VenueStreet {
+  /** glTF binary, relative to public/twins/<slug>/. */
+  file: string;
+  /** OSM way ids its own neighbour buildings stand in for. */
+  hideBuildingIds: number[];
+  /** [lon, lat] outline of its ground; the atlas terrain is cut out inside. */
+  groundCut: [number, number][];
+  /** Where the geometry comes from and its licence. */
+  source: string;
+}
+
+/**
  * A measured 3D model of one real building, drawn on the ATLAS map (Cesium) at
  * its true place. Mirrors VenueModelSchema in scripts/bake/site-config.ts; the
  * bake carries it into manifest.json unchanged. See src/twin/cesium/venue.ts
@@ -51,6 +66,8 @@ export interface VenueModel {
   anchorLon: number;
   /** OSM way ids (Building.id) left out of the atlas while the model shows. */
   hideBuildingIds: number[];
+  /** The measured street around it. Absent => the building stands alone. */
+  street?: VenueStreet;
   /** Where the geometry comes from and its licence. */
   source: string;
 }
@@ -300,15 +317,7 @@ function validateVenueModel(v: unknown, fail: (why: string) => never): void {
   };
   if (typeof m.name !== 'string' || m.name.length === 0)
     fail('site.venueModel.name missing');
-  if (
-    typeof m.file !== 'string' ||
-    !/^[A-Za-z0-9][A-Za-z0-9_.-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)*\.glb$/.test(
-      m.file
-    )
-  )
-    fail(
-      'site.venueModel.file must be a relative .glb path under public/twins/<slug>/ with no ".." segments'
-    );
+  checkVenueFile(m.file, 'site.venueModel.file', fail);
   num('lat', -90, 90);
   num('lon', -180, 180);
   num('headingDeg', -360, 360);
@@ -322,17 +331,72 @@ function validateVenueModel(v: unknown, fail: (why: string) => never): void {
     fail(
       'site.venueModel anchorLat/anchorLon must be within 0.01 degrees of lat/lon'
     );
-  const ids = m.hideBuildingIds;
+  checkHideIds(m.hideBuildingIds, 'site.venueModel.hideBuildingIds', fail);
+  if (typeof m.source !== 'string' || m.source.length === 0)
+    fail('site.venueModel.source (provenance and licence) missing');
+  if (m.street != null)
+    validateVenueStreet(m.street, m.lat as number, m.lon as number, fail);
+}
+
+function checkVenueFile(
+  file: unknown,
+  at: string,
+  fail: (why: string) => never
+): void {
+  if (
+    typeof file !== 'string' ||
+    !/^[A-Za-z0-9][A-Za-z0-9_.-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)*\.glb$/.test(
+      file
+    )
+  )
+    fail(
+      `${at} must be a relative .glb path under public/twins/<slug>/ with no ".." segments`
+    );
+}
+
+function checkHideIds(
+  ids: unknown,
+  at: string,
+  fail: (why: string) => never
+): void {
   if (
     !Array.isArray(ids) ||
     ids.some((n) => !Number.isInteger(n) || n <= 0) ||
     new Set(ids).size !== ids.length
   )
+    fail(`${at} must be unique positive integer OSM way ids`);
+}
+
+function validateVenueStreet(
+  v: unknown,
+  lat: number,
+  lon: number,
+  fail: (why: string) => never
+): void {
+  if (typeof v !== 'object' || v === null || Array.isArray(v))
+    fail('site.venueModel.street must be an object');
+  const s = v as Record<string, unknown>;
+  checkVenueFile(s.file, 'site.venueModel.street.file', fail);
+  checkHideIds(
+    s.hideBuildingIds,
+    'site.venueModel.street.hideBuildingIds',
+    fail
+  );
+  const near = (n: unknown, to: number) =>
+    typeof n === 'number' && Math.abs(n - to) <= 0.01;
+  if (
+    !Array.isArray(s.groundCut) ||
+    s.groundCut.length < 3 ||
+    !s.groundCut.every(
+      (p) =>
+        Array.isArray(p) && p.length === 2 && near(p[0], lon) && near(p[1], lat)
+    )
+  )
     fail(
-      'site.venueModel.hideBuildingIds must be unique positive integer OSM way ids'
+      'site.venueModel.street.groundCut must be 3 or more [lon, lat] pairs within 0.01 degrees of the model'
     );
-  if (typeof m.source !== 'string' || m.source.length === 0)
-    fail('site.venueModel.source (provenance and licence) missing');
+  if (typeof s.source !== 'string' || s.source.length === 0)
+    fail('site.venueModel.street.source (provenance and licence) missing');
 }
 
 export async function loadManifest(slug: string): Promise<Manifest> {

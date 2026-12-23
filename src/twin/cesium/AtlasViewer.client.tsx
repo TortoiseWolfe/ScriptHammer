@@ -65,6 +65,11 @@ interface VenueProbe {
   /** The glTF finished loading and is drawing. */
   ready: boolean;
   error: string | null;
+  /** The street around it (venueModel.street), same meaning. */
+  streetReady: boolean;
+  streetError: string | null;
+  /** The atlas terrain is cut out under the street. */
+  groundCut: boolean;
   /** The numbers handed to Cesium (see venue.ts), once computed. */
   placement: ReturnType<typeof venuePlacement> | null;
   /** OSM way ids currently left out of the drawing. */
@@ -290,6 +295,9 @@ export default function AtlasViewer({ slug }: { slug: string }) {
           configured: manifest.site.venueModel != null,
           ready: false,
           error: null,
+          streetReady: false,
+          streetError: null,
+          groundCut: false,
           placement: null,
           hidden: [],
         };
@@ -515,28 +523,40 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         // A measured model of one real building, standing where its OSM outline
         // is. Optional: a manifest without `venueModel` never enters this block,
         // so the atlas draws exactly what it drew before. Not awaited — the
-        // baked layer is already up and the wide set below must not wait on a
-        // 343 KB glTF. See venue.ts for the axis convention and the numbers.
+        // baked layer is already up and the wide set below must not wait on
+        // 2.7 MB of glTF. See venue.ts for the axis convention and the numbers.
         const venue = manifest.site.venueModel;
         if (venue) {
           const placement = venuePlacement(venue, sample);
           venueProbe.placement = placement;
-          void (async () => {
+          const modelMatrix = Cesium.Transforms.headingPitchRollToFixedFrame(
+            Cesium.Cartesian3.fromDegrees(
+              placement.lon,
+              placement.lat,
+              placement.heightM
+            ),
+            new Cesium.HeadingPitchRoll(
+              placement.headingRad,
+              placement.pitchRad,
+              placement.rollRad
+            )
+          );
+          // One loader for the building and for the street around it: same
+          // frame, same placement, same light. `onReady` runs only once the
+          // model is really drawing, so a missing or broken file leaves the
+          // plain OSM outlines and the whole terrain on the map, not a hole.
+          const loadGlb = async (
+            file: string,
+            hide: readonly number[],
+            onReady: () => void,
+            onError: (why: string) => void
+          ) => {
+            const why = (e: unknown) =>
+              onError(e instanceof Error ? e.message : String(e));
             try {
               const model = await Cesium.Model.fromGltfAsync({
-                url: siteAssetUrl(slug, venue.file),
-                modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(
-                  Cesium.Cartesian3.fromDegrees(
-                    placement.lon,
-                    placement.lat,
-                    placement.heightM
-                  ),
-                  new Cesium.HeadingPitchRoll(
-                    placement.headingRad,
-                    placement.pitchRad,
-                    placement.rollRad
-                  )
-                ),
+                url: siteAssetUrl(slug, file),
+                modelMatrix,
                 // The GLB is grid-aligned (x east, -z north): see venue.ts.
                 forwardAxis: Cesium.Axis[VENUE_FORWARD_AXIS],
               });
@@ -551,25 +571,58 @@ export default function AtlasViewer({ slug }: { slug: string }) {
               model.environmentMapManager.enabled = false;
               model.imageBasedLighting.sphericalHarmonicCoefficients =
                 VENUE_SKY_LIGHT.map((c) => new Cesium.Cartesian3(c, c, c));
-              // Hide the OSM outline only once the model is really there, then
-              // redraw the buildings without it.
+              // Hide the OSM outlines only once the model is really there,
+              // then redraw the buildings without them.
               model.readyEvent.addEventListener(() => {
                 if (disposed) return;
-                for (const id of venue.hideBuildingIds) hiddenIds.add(id);
+                for (const id of hide) hiddenIds.add(id);
                 venueProbe.hidden = [...hiddenIds];
-                venueProbe.ready = true;
+                onReady();
                 rebuildRef.current?.(colorByRef.current);
               });
-              model.errorEvent.addEventListener((e: unknown) => {
-                venueProbe.error = e instanceof Error ? e.message : String(e);
-              });
+              model.errorEvent.addEventListener(why);
               viewer!.scene.primitives.add(model);
             } catch (e) {
-              // A broken GLB must not take the atlas with it: the plain OSM
-              // outline stays, and the reason is on the probe.
-              venueProbe.error = e instanceof Error ? e.message : String(e);
+              // A broken GLB must not take the atlas with it: the reason is on
+              // the probe.
+              why(e);
             }
-          })();
+          };
+          void loadGlb(
+            venue.file,
+            venue.hideBuildingIds,
+            () => (venueProbe.ready = true),
+            (e) => (venueProbe.error = e)
+          );
+          const street = venue.street;
+          if (street) {
+            void loadGlb(
+              street.file,
+              street.hideBuildingIds,
+              () => {
+                venueProbe.streetReady = true;
+                // The atlas ground is a ~9 m grid and the street is measured to
+                // centimetres, so the grid pokes through the road in places.
+                // Cut it out inside the street's own outline.
+                if (
+                  !Cesium.ClippingPolygonCollection.isSupported(viewer!.scene)
+                )
+                  return;
+                viewer!.scene.globe.clippingPolygons =
+                  new Cesium.ClippingPolygonCollection({
+                    polygons: [
+                      new Cesium.ClippingPolygon({
+                        positions: Cesium.Cartesian3.fromDegreesArray(
+                          street.groundCut.flat()
+                        ),
+                      }),
+                    ],
+                  });
+                venueProbe.groundCut = true;
+              },
+              (e) => (venueProbe.streetError = e)
+            );
+          }
         }
 
         // Then widen to the baked civic extent (#292's default path — this
