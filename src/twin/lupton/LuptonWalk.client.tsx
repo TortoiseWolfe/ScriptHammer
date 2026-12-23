@@ -61,6 +61,10 @@ declare global {
       stand: (x: number, z: number, level?: Level, y?: number) => void;
       /** Stand a 1.75 m person there, to judge sizes by. */
       figure: (x: number, z: number) => void;
+      /** Stop the clock and walk at `pace` m/s, to draw one frame at a time. */
+      record: (pace: number) => void;
+      /** After `record`, draw the next frame, `dt` seconds on. */
+      frame: (dt: number) => void;
       lens: number;
     };
   }
@@ -85,16 +89,19 @@ function Walker({
   reducedMotion,
   guideLayer,
   onHud,
+  onRecord,
 }: {
   building: Building;
   controls: MutableRefObject<Controls | null>;
   reducedMotion: boolean;
   guideLayer: Group;
   onHud: (hud: Hud, place: string) => void;
+  onRecord: () => void;
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const canvas = useThree((s) => s.gl.domElement);
   const aspect = useThree((s) => s.size.width / s.size.height);
+  const advance = useThree((s) => s.advance);
   const { apply } = useCameraFeel();
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
@@ -282,6 +289,16 @@ function Walker({
         person.position.set(x, SPAWN[1], z);
         world.group.add(person);
       },
+      record: (pace) => {
+        // Or the stopped clock restarts itself and counts real time.
+        clock.autoStart = false;
+        onRecord();
+        const p = world.controller.position;
+        world.pace = pace;
+        world.load(world.level, [p.x, p.y, p.z]);
+        state.attach();
+      },
+      frame: (dt) => advance(clock.elapsedTime + dt),
     };
   });
 
@@ -329,6 +346,7 @@ export default function LuptonWalk() {
   });
   const [place, setPlace] = useState('Outside the front door');
   const [guideOn, setGuideOn] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [scan, setScan] = useState<File | null>(null);
   const [alignment, setAlignment] = useState<File | null>(null);
   const [guide, setGuide] = useState<Guide | null>(null);
@@ -400,6 +418,8 @@ export default function LuptonWalk() {
       {/* No tone mapping: a wall draws in the color its file states. */}
       <Canvas
         flat
+        // A prop, so a redraw of the page cannot restart the clock.
+        frameloop={recording ? 'never' : 'always'}
         camera={{
           fov: verticalFov(16 / 9),
           near: 0.08,
@@ -425,6 +445,7 @@ export default function LuptonWalk() {
             controls={controls}
             reducedMotion={reducedMotion}
             guideLayer={guideLayer}
+            onRecord={() => setRecording(true)}
             onHud={(next, name) => {
               setHud(next);
               setPlace(name);
@@ -482,7 +503,21 @@ export default function LuptonWalk() {
             </Link>
             <p className="text-xs">
               Map data © OpenStreetMap contributors, ODbL. Ground and heights:
-              USGS 3DEP, public domain.
+              USGS 3DEP, public domain. Red-brick wall measured from a{' '}
+              <a
+                className="link"
+                href="https://www.mapillary.com/app/?pKey=1434098191883653"
+              >
+                Mapillary photo by jarielj
+              </a>
+              , 4 August 2026,{' '}
+              <a
+                className="link"
+                href="https://creativecommons.org/licenses/by-sa/4.0/"
+              >
+                CC BY-SA 4.0
+              </a>
+              .
             </p>
           </div>
 

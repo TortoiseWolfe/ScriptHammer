@@ -278,12 +278,13 @@ function lift(box: Box, ceiling: number, z: Span, wallColor: string) {
   const x: Span = [LIFT_X, CAR_NEAR];
   const h = d.liftDoorHeight.value;
   const paint: Extra = { texture: 'plaster' };
-  // The piece over the door laps into both sides, so no seam shows light.
+  // One piece runs the whole width above the door, so no upright joint shows
+  // there. The two sides reach just into it, so no seam shows light.
   const lap = 0.005;
   box(
     'liftwall-near',
     x,
-    [0, ceiling],
+    [0, h + lap],
     [LIFT_Z + LIFT_DOOR_HALF, z[1]],
     wallColor,
     paint
@@ -291,19 +292,12 @@ function lift(box: Box, ceiling: number, z: Span, wallColor: string) {
   box(
     'liftwall-far',
     x,
-    [0, ceiling],
+    [0, h + lap],
     [z[0], LIFT_Z - LIFT_DOOR_HALF],
     wallColor,
     paint
   );
-  box(
-    'liftwall-top',
-    x,
-    [h, ceiling],
-    [LIFT_Z - LIFT_DOOR_HALF - lap, LIFT_Z + LIFT_DOOR_HALF + lap],
-    wallColor,
-    paint
-  );
+  box('liftwall-top', x, [h, ceiling], z, wallColor, paint);
   // Skirting, as along the room's cream walls.
   for (const [end, from, to] of [
     ['near', LIFT_Z + LIFT_DOOR_HALF, z[1]],
@@ -656,7 +650,7 @@ function table(
 ) {
   const put = placed(box, name, at, SCAN);
   put('block', [0, -0.22], [length, 1.04], BLOCK_Y, CHROME, BLOCK);
-  put('top', [0, 0], [length, 0.6], [0.72, 0.76], '#ece9e2');
+  put('top', [0, 0], [length, 0.6], [0.72, 0.76], '#cfccc4');
   for (const [i, u] of [-length / 2 + 0.16, length / 2 - 0.16].entries()) {
     put(`leg-${i}`, [u, 0], [0.06, 0.06], [0.06, 0.72], CHROME);
     put(`foot-${i}`, [u, 0], [0.07, 0.55], [0.03, 0.08], CHROME);

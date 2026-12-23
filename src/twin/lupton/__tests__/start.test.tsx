@@ -44,6 +44,14 @@ describe('without the building model', () => {
     expect(window.__lupton).toBeUndefined();
   });
 
+  it('credits the photo the red-brick wall was measured from', () => {
+    render(<LuptonWalk />);
+    expect(
+      screen.getByRole('link', { name: 'Mapillary photo by jarielj' })
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' })).toBeTruthy();
+  });
+
   it('refuses a world with no building, and a file that is not it', async () => {
     expect(() => new LuptonWorld(undefined as never)).toThrow(/building model/);
     expect(() => buildBuilding(new Group())).toThrow(/building model/);

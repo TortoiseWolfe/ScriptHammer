@@ -125,21 +125,23 @@ function sign(
   [paper, ink] = ['#1f2a30', '#f4e3bd']
 ): Mesh | null {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  // One character, a floor number, gets a square plate it can fill.
+  const wide = text.length > 1;
+  canvas.width = wide ? 512 : 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillRect(0, 0, canvas.width, 128);
   ctx.fillStyle = ink;
-  ctx.font = 'bold 72px sans-serif';
+  ctx.font = `bold ${wide ? 72 : 108}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 68, 480);
+  ctx.fillText(text, canvas.width / 2, 68, canvas.width - 32);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   const mesh = new Mesh(
-    new PlaneGeometry(width, width / 4),
+    new PlaneGeometry(width, wide ? width / 4 : width),
     new MeshBasicMaterial({ map: texture })
   );
   mesh.position.set(...at);
@@ -153,11 +155,11 @@ function signs(level: Level): Mesh[] {
     level === 1
       ? [
           sign('ELEVATOR', [4.49, 2.75, -21], 1.4, west),
-          sign('1', [4.49, 1.9, -19.4], 0.9, west),
+          sign('1', [4.49, 1.9, -19.4], 0.4, west),
         ]
       : [
           // The painted floor number is from a computer rendering: a guess.
-          sign('3', [4.49, 1.9, -19.4], 0.9, west),
+          sign('3', [4.49, 1.9, -19.4], 0.4, west),
           sign('EXIT', [-0.77, 2.34, -12.93], 0.5, west, [
             '#f2efe6',
             '#c8261c',
@@ -205,6 +207,8 @@ export class LuptonWorld {
   /** Add this to the scene once; its contents change with the floor. */
   readonly group = new Group();
   level: Level = 1;
+  /** Walking speed in m/s, from the next `load` on. */
+  pace = 2.4;
   controller!: EmbodiedController;
   private doors: LiveDoor[] = [];
 
@@ -236,7 +240,7 @@ export class LuptonWorld {
 
     this.controller = EmbodiedController.fromMeshes(solids, {
       radius: 0.3,
-      walkSpeed: 2.4,
+      walkSpeed: this.pace,
       stepHeight: 0.25,
       jump: 0,
       spawn: { x: at[0], y: at[1], z: at[2] },
