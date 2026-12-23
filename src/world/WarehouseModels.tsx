@@ -36,6 +36,7 @@ import type {
   WarehouseModelsInfo,
 } from '@/lib/manifest';
 import { applyOverrides } from '@/lib/placement';
+import { modelPosition } from './model-placement';
 import { elevationAt, minElevation } from './terrainSample';
 
 const LOD_NAMES = ['LOD0', 'LOD1', 'LOD2'] as const;
@@ -180,11 +181,7 @@ function SampledBuilding({
   }, [registerCollider, entry.slug, groundY]);
 
   const scale = entry.scale ?? 1;
-  const position: [number, number, number] = [
-    entry.x,
-    groundY - bottomY * scale + (entry.yOffset ?? 0),
-    entry.z,
-  ];
+  const position = modelPosition(entry, groundY, bottomY);
   const rotation: [number, number, number] = [
     0,
     ((entry.yawDeg ?? 0) * Math.PI) / 180,
