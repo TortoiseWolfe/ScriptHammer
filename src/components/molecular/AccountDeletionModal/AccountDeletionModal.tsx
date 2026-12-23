@@ -81,11 +81,27 @@ export default function AccountDeletionModal({
     }
   };
 
+  // The browser closes a dialog on Escape by itself (#1619). Refuse that while the deletion
+  // runs, and reopen if it closes anyway: Chromium stops honouring the refusal when Escape
+  // is pressed again with nothing else in between.
+  const handleCancel = (e: React.SyntheticEvent) => {
+    if (isDeleting) e.preventDefault();
+  };
+
+  const handleDialogClose = () => {
+    if (isDeleting) {
+      modalRef.current?.showModal();
+      return;
+    }
+    onClose();
+  };
+
   return (
     <dialog
       ref={modalRef}
       className="modal"
-      onClose={handleClose}
+      onCancel={handleCancel}
+      onClose={handleDialogClose}
       aria-labelledby="delete-modal-title"
       aria-describedby="delete-modal-description"
     >
