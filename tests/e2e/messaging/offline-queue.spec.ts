@@ -425,6 +425,57 @@ test.describe('Offline Message Queue', () => {
     }
   });
 
+  test('should send at once after one failed live send, not wait for the poll', async ({
+    browser,
+  }) => {
+    const viewer = await openAsViewer(browser, fixture!);
+    forwardConsole(viewer.page);
+
+    try {
+      const messageInput = viewer.page.getByRole('textbox', {
+        name: /Message input/i,
+      });
+      await expect(messageInput).toBeVisible({ timeout: 45000 });
+      await waitForConversationCached(viewer.page);
+
+      // Fail the first insert only. A 500 with a body, not an aborted
+      // connection: the provider retries a lost connection itself, and only
+      // other errors reach the queue. The CORS header matters, or the browser
+      // reports this as a lost connection after all.
+      const posts: string[] = [];
+      await viewer.page.route(/\/rest\/v1\/messages/, async (route) => {
+        const request = route.request();
+        if (request.method() !== 'POST') return route.continue();
+        posts.push(request.url());
+        if (posts.length > 1) return route.continue();
+        await route.fulfill({
+          status: 500,
+          headers: { 'access-control-allow-origin': '*' },
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'injected failure' }),
+        });
+      });
+
+      const testMessage = `Sent after one failure ${Date.now()}`;
+      await fillMessageInput(viewer.page, testMessage);
+      await viewer.page.getByRole('button', { name: /send/i }).click();
+
+      // The second insert is the queue flush, the one that upserts on the
+      // client id. Well inside the 30s poll, which was the only thing that
+      // sent it before.
+      await expect.poll(() => posts.length, { timeout: 5000 }).toBe(2);
+      expect(posts[1]).toContain('on_conflict=client_generated_id');
+
+      await scrollThreadToBottom(viewer.page);
+      await expect(
+        viewer.page.locator('[data-testid="queued-message-bubble"]')
+      ).toHaveCount(0, { timeout: 15000 });
+      await expect(viewer.page.getByText(testMessage)).toBeVisible();
+    } finally {
+      await viewer.close();
+    }
+  });
+
   test('should show failed status after max retries', async ({ browser }) => {
     const viewer = await openAsViewer(browser, fixture!);
     forwardConsole(viewer.page);
