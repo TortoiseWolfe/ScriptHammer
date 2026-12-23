@@ -61,9 +61,9 @@ function placeName({ level, inCar, phase }: Hud, x: number, z: number): string {
   if (phase === 'opening') return 'Doors opening';
   if (inCar) return `In the elevator, floor ${level}`;
   if (level === 3)
-    return x > 2.9 && z < -DIMENSIONS.classroomDepth.value
+    return x > -0.6 && z < -DIMENSIONS.classroomDepth.value
       ? 'Third-floor hallway'
-      : 'Suite 300, the meeting room';
+      : 'The meeting room';
   if (z > 0) return 'Outside the front door';
   return z > -5.7 ? 'Front stair' : 'First-floor lobby';
 }
@@ -349,7 +349,7 @@ export default function LuptonWalk() {
         role="img"
       >
         <color attach="background" args={['#9fc3df']} />
-        <hemisphereLight args={['#ffffff', '#6a5a48', 1.5]} />
+        <hemisphereLight args={['#ffffff', '#b09c82', 1.6]} />
         <directionalLight position={[3, 6, 5]} intensity={0.9} />
         <pointLight position={[5.6, 2.4, -21]} intensity={4} distance={5} />
         <pointLight position={[1, 3, -18]} intensity={9} distance={11} />
@@ -388,10 +388,10 @@ export default function LuptonWalk() {
                 elevator press 3 or 1.
               </p>
               <p className="mt-2">
-                This is a rough sketch. The outline and front windows are
-                measured. The stair, elevator and columns follow a plan of the
-                level below, and the meeting room&apos;s L shape follows a 3D
-                scan of it. Most other sizes are guesses.
+                The outline and front windows are measured. The meeting room is
+                read by eye from a 3D scan of it. No picture shows the hallway,
+                so it is left bare. The entrance, lobby, stair and elevator are
+                still rough guesses.
               </p>
               <ul
                 // It scrolls, so the keyboard has to be able to reach it.

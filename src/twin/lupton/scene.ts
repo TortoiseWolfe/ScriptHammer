@@ -1,7 +1,7 @@
 /**
- * The rough inside of the Lupton Building, 1010 Georgia Avenue: street door,
- * front stair, first-floor lobby, lift, third-floor hallway and Suite 300, as
- * plain boxes.
+ * The inside of the Lupton Building, 1010 Georgia Avenue: street door,
+ * front stair, first-floor lobby, lift, third-floor hallway and meeting room.
+ * The meeting room is read from a 3D scan of it; the rest is plain boxes.
  *
  * Coordinates are metres. x runs left to right as you face the building from the
  * street (so +x is south), y is up, and z = 0 is the outside of the front wall
@@ -40,7 +40,8 @@ const PHOTOS = 'window positions read off the front photograph';
 const PLAN =
   'a ground-level plan, good to 5 percent, carried up from the level below';
 const PICTURE = 'read from one picture of the real space';
-const SCAN = 'a 3D scan of the room, good to about 0.5 m';
+const SCAN = 'read by eye from a 3D scan of the room, good to about 0.3 m';
+const NO_HALL = 'no picture shows the hallway: bare walls';
 const SIDE_WINDOW =
   'the scan shows windows on this wall; where along it is a guess';
 const NO_SOURCE = 'no source: a plausible size';
@@ -71,18 +72,14 @@ export const DIMENSIONS = {
   liftDoorWidth: guessed(1.1, NO_SOURCE),
   liftDoorHeight: guessed(2.3, NO_SOURCE),
   upperCeiling: guessed(3.35, 'floor to floor is about 3.85 m on the photos'),
-  partitionX: guessed(2.85, PICTURE),
-  classroomDepth: guessed(7.6, SCAN),
-  loungeWidth: guessed(5.5, SCAN),
-  loungeReach: guessed(14.6, SCAN),
-  suiteDoorX: guessed(
-    3.6,
-    'a dark red door in a room picture; which wall it is in is a guess'
-  ),
-  suiteDoorWidth: guessed(1.1, NO_SOURCE),
-  columnSpacing: guessed(4.0, PLAN),
-  sideWindowWidth: guessed(1.2, NO_SOURCE),
-  windowSill: guessed(0.79, 'third-floor level itself is a guess (9.5 m up)'),
+  classroomDepth: guessed(8.0, SCAN),
+  loungeWidth: guessed(5.8, SCAN),
+  loungeReach: guessed(14.3, SCAN),
+  suiteDoorZ: guessed(-12.93, SCAN),
+  suiteDoorWidth: guessed(1.85, SCAN),
+  sideWindowWidth: guessed(1.25, SCAN),
+  windowSill: guessed(0.45, SCAN),
+  northSill: guessed(0.93, SCAN),
   windowHeight: measured(2.43, PHOTOS),
 } satisfies Record<string, Dimension>;
 
@@ -94,11 +91,15 @@ export const FRONT_WINDOWS: ReadonlyArray<readonly [number, number]> = [
 ].map(([a, b]) => [a - 14.85 / 2, b - 14.85 / 2] as const);
 
 /**
- * Third-floor side windows, as distances along z. The scan shows at least
- * this many on each wall; north is the lounge side, which is inferred.
+ * Third-floor side windows, as distances along z, read from the scan. North is
+ * the lounge side, which is inferred. The first south window is the arched one.
  */
-export const NORTH_WINDOWS: readonly number[] = [-12.6, -8.6, -4.6];
-export const SOUTH_WINDOWS: readonly number[] = [-2.4, -5.4];
+export const NORTH_WINDOWS: readonly number[] = [-13.19, -10.64, -7.54];
+export const SOUTH_WINDOWS: readonly number[] = [-5.14, -1.53];
+
+/** The two rows of timber posts (x), and where along the room they stand (z). */
+export const COLUMN_ROWS = [-2.3, 2.55] as const;
+export const COLUMN_Z: readonly number[] = [-3.7, -7.45, -11.2];
 
 export interface Part {
   id: string;
@@ -110,6 +111,16 @@ export interface Part {
   solid: boolean;
   /** Collides but is not drawn (the edge of the pavement). */
   hidden?: boolean;
+  /** Turn about the upright axis through the box's centre. */
+  yaw?: number;
+  /** An upright post, or a tube lying front to back or across. */
+  shape?: 'round' | 'tube-z' | 'tube-x';
+  /** A drawn surface, painted by the page (never a picture of the place). */
+  texture?: 'brick' | 'planks';
+  /** Drawn at full colour whatever the light. */
+  glow?: boolean;
+  /** Below 1, you see through it. */
+  opacity?: number;
   /** Belongs to the lift car (drawn the same on both floors). */
   car?: boolean;
   guess: boolean;
@@ -131,6 +142,8 @@ export interface Door {
   openWithin: number;
   color: string;
   glass: boolean;
+  /** A push bar across each leaf. */
+  bar?: boolean;
   guess: boolean;
   basis: string;
 }
@@ -159,14 +172,12 @@ const CAR_FAR = CAR_NEAR + d.liftCarDepth.value;
 const CAR_HALF = d.liftCarWidth.value / 2;
 const LIFT_DOOR_HALF = d.liftDoorWidth.value / 2;
 
-const PARTITION = d.partitionX.value;
-const HALL_WEST = PARTITION + 0.15;
+/** East face of the wall that keeps the upper hallway narrow. */
+const HALL_WEST = 3.0;
 /** Inside face of the classroom's back wall. */
 const ROOM_BACK = -d.classroomDepth.value;
 const LEG_EDGE = -IN + d.loungeWidth.value;
 const LEG_BACK = -d.loungeReach.value;
-const SUITE_X = d.suiteDoorX.value;
-const SUITE_DOOR_HALF = d.suiteDoorWidth.value / 2;
 const BACK = -d.lobbyBack.value;
 
 /** Where the walker starts: on the pavement, facing the front door. */
@@ -178,7 +189,19 @@ export function insideLiftCar(x: number, z: number): boolean {
 
 type Span = [number, number];
 type Extra = Partial<
-  Pick<Part, 'solid' | 'hidden' | 'car' | 'guess' | 'basis'>
+  Pick<
+    Part,
+    | 'solid'
+    | 'hidden'
+    | 'car'
+    | 'guess'
+    | 'basis'
+    | 'yaw'
+    | 'shape'
+    | 'texture'
+    | 'glow'
+    | 'opacity'
+  >
 >;
 type Box = (
   id: string,
@@ -493,38 +516,179 @@ function groundFloor(): Part[] {
   return parts;
 }
 
+/** Which way a thing faces, and the point it stands on. */
+interface Place {
+  x: number;
+  z: number;
+  /** Turn about the upright axis. 0 faces +z, the street. */
+  yaw: number;
+}
+
+/**
+ * Boxes placed in a thing's own frame: `u` across it, `v` towards its front.
+ * The box turns about its own centre, so the walker collides with what is drawn.
+ */
+function placed(box: Box, name: string, at: Place, basis: string) {
+  const cos = Math.cos(at.yaw);
+  const sin = Math.sin(at.yaw);
+  return (
+    piece: string,
+    [u, v]: [number, number],
+    [w, deep]: [number, number],
+    y: Span,
+    color: string,
+    extra: Extra = DECOR
+  ) => {
+    const x = at.x + u * cos + v * sin;
+    const z = at.z - u * sin + v * cos;
+    box(
+      `${name}-${piece}`,
+      [x - w / 2, x + w / 2],
+      y,
+      [z - deep / 2, z + deep / 2],
+      color,
+      { basis, yaw: at.yaw, ...extra }
+    );
+  };
+}
+
+const CHROME = '#b9bfc4';
+
+/**
+ * What the walker collides with: one plain block per piece of furniture, never
+ * drawn. It climbs thin slabs such as seats and table tops.
+ */
+const BLOCK: Extra = { hidden: true };
+const BLOCK_Y: Span = [0, 1.3];
+
+/** A white wheeled table with black chairs behind it (they face the street). */
+function table(
+  box: Box,
+  name: string,
+  at: Place,
+  length: number,
+  chairs: readonly number[]
+) {
+  const put = placed(box, name, at, SCAN);
+  put('block', [0, -0.22], [length, 1.04], BLOCK_Y, CHROME, BLOCK);
+  put('top', [0, 0], [length, 0.6], [0.72, 0.76], '#ece9e2');
+  for (const [i, u] of [-length / 2 + 0.16, length / 2 - 0.16].entries()) {
+    put(`leg-${i}`, [u, 0], [0.06, 0.06], [0.06, 0.72], CHROME);
+    put(`foot-${i}`, [u, 0], [0.07, 0.55], [0.03, 0.08], CHROME);
+  }
+  chairs.forEach((u, i) => {
+    put(`seat-${i}`, [u, -0.52], [0.44, 0.42], [0.43, 0.48], '#1f2023');
+    put(`back-${i}`, [u, -0.73], [0.42, 0.05], [0.58, 0.88], '#1f2023');
+    for (const [j, side] of [-0.19, 0.19].entries()) {
+      put(`rail-${i}-${j}`, [u + side, -0.71], [0.03, 0.03], [0, 0.6], CHROME);
+      put(`prop-${i}-${j}`, [u + side, -0.36], [0.03, 0.03], [0, 0.43], CHROME);
+    }
+  });
+}
+
+/** A dark high-backed armchair on a chrome frame. */
+function armchair(box: Box, name: string, at: Place) {
+  const put = placed(box, name, at, SCAN);
+  put('block', [0, -0.02], [0.9, 0.86], BLOCK_Y, CHROME, BLOCK);
+  const cloth = '#4a494f';
+  put('seat', [0, 0.02], [0.66, 0.68], [0.22, 0.46], cloth);
+  put('back', [0, -0.36], [0.78, 0.16], [0.36, 1.12], cloth);
+  for (const [i, u] of [-0.39, 0.39].entries()) {
+    put(`arm-${i}`, [u, -0.02], [0.12, 0.74], [0.22, 0.66], cloth);
+    put(`runner-${i}`, [u, 0], [0.04, 0.78], [0, 0.04], CHROME);
+    put(`post-${i}`, [u, 0.3], [0.04, 0.04], [0, 0.22], CHROME);
+  }
+}
+
+/** A small round black side table. */
+function sideTable(box: Box, name: string, x: number, z: number) {
+  const put = placed(box, name, { x, z, yaw: 0 }, SCAN);
+  put('block', [0, 0], [0.4, 0.4], BLOCK_Y, CHROME, BLOCK);
+  const black = '#17181a';
+  const round: Extra = { solid: false, shape: 'round' };
+  put('top', [0, 0], [0.42, 0.42], [0.58, 0.62], black, round);
+  put('stem', [0, 0], [0.07, 0.07], [0.03, 0.58], black, round);
+  put('foot', [0, 0], [0.34, 0.34], [0, 0.03], black, round);
+}
+
+/** A large black screen, on a wheeled stand if it has no wall behind it. */
+function screen(box: Box, name: string, at: Place, y: Span, stand: boolean) {
+  const put = placed(box, name, at, SCAN);
+  if (stand) put('block', [0, 0], [1.1, 0.6], BLOCK_Y, CHROME, BLOCK);
+  put('frame', [0, 0], [1.6, 0.07], y, '#1c1d20');
+  put('glass', [0, 0.04], [1.54, 0.01], [y[0] + 0.03, y[1] - 0.03], '#07090c', {
+    solid: false,
+    glow: true,
+  });
+  if (!stand) return;
+  const black = '#1b1c1f';
+  for (const [i, u] of [-0.5, 0.5].entries()) {
+    put(`post-${i}`, [u, -0.05], [0.07, 0.07], [0.08, y[0] + 0.4], black);
+    put(`foot-${i}`, [u, 0], [0.08, 0.62], [0.04, 0.1], black);
+  }
+  put('shelf', [0, -0.05], [1.07, 0.05], [0.45, 0.51], black);
+}
+
 /** A wall running front to back with window openings in it. */
 function sideWall(
   box: Box,
   side: 'north' | 'south',
   z: Span,
   centres: readonly number[],
-  level: { sill: number; head: number; ceiling: number; brick: string },
+  level: { sill: number; head: number; ceiling: number },
   arched?: number
 ) {
-  const { sill, head, ceiling, brick } = level;
+  const { sill, head, ceiling } = level;
   const out = side === 'north' ? -1 : 1;
-  const at = (a: number, b: number): Span =>
-    out < 0 ? [-b, -a] : [a, b];
+  const at = (a: number, b: number): Span => (out < 0 ? [-b, -a] : [a, b]);
   const x = at(IN, HALF);
   const half = d.sideWindowWidth.value / 2;
-  const seen = { basis: SCAN };
-  box(`${side}-below`, x, [0, sill], z, brick, seen);
-  box(`${side}-above`, x, [head, ceiling], z, brick, seen);
+  const seen: Extra = { basis: SCAN, texture: 'brick' };
+  const trim: Extra = { ...DECOR, basis: SIDE_WINDOW };
+  box(`${side}-below`, x, [0, sill], z, BRICK, seen);
+  box(`${side}-above`, x, [head, ceiling], z, BRICK, seen);
   let from = z[0];
   [...centres]
     .sort((a, b) => a - b)
     .forEach((centre, i) => {
       const a = centre - half;
       const b = centre + half;
-      box(`${side}-pier-${i}`, x, [sill, head], [from, a], brick, seen);
+      box(`${side}-pier-${i}`, x, [sill, head], [from, a], BRICK, seen);
       box(
         `window-${side}-${i}`,
-        at(IN + 0.3, IN + 0.32),
+        at(IN + 0.2, IN + 0.22),
         [sill, head],
         [a, b],
-        '#bfe1f2',
-        { basis: SIDE_WINDOW }
+        '#bfd6e8',
+        { basis: SIDE_WINDOW, glow: true }
+      );
+      const face = at(IN + 0.14, IN + 0.2);
+      const mid = (sill + head) / 2;
+      box(`${side}-sill-${i}`, face, [sill, sill + 0.08], [a, b], FRAME, trim);
+      box(
+        `${side}-rail-${i}`,
+        face,
+        [mid - 0.04, mid + 0.04],
+        [a, b],
+        FRAME,
+        trim
+      );
+      box(`${side}-head-${i}`, face, [head - 0.07, head], [a, b], FRAME, trim);
+      box(
+        `${side}-jamb-${i}-a`,
+        face,
+        [sill, head],
+        [a, a + 0.07],
+        FRAME,
+        trim
+      );
+      box(
+        `${side}-jamb-${i}-b`,
+        face,
+        [sill, head],
+        [b - 0.07, b],
+        FRAME,
+        trim
       );
       if (centre === arched) {
         // Brick steps in the top corners stand in for the arch.
@@ -538,11 +702,11 @@ function sideWall(
           ] as const) {
             box(
               `arch-${step}-${end}`,
-              at(IN + 0.26, IN + 0.3),
+              at(IN, IN + 0.14),
               [head - drop, head],
               [span[0], span[1]],
-              brick,
-              { ...DECOR, basis: SIDE_WINDOW }
+              BRICK,
+              { ...trim, texture: 'brick' }
             );
           }
         }
@@ -554,284 +718,567 @@ function sideWall(
     x,
     [sill, head],
     [from, z[1]],
-    brick,
+    BRICK,
     seen
   );
 }
 
-/** Lift landing, hallway on the south side, and Suite 300. */
-function thirdFloor(): Part[] {
-  const { parts, box } = build(3);
-  const ceiling = d.upperCeiling.value;
-  const sill = d.windowSill.value;
-  const head = Math.min(sill + d.windowHeight.value, ceiling - 0.08);
-  const brick = '#a65f48';
-  const cream = '#e4d9c0';
-  const timber = '#8a5a33';
-  const floor = '#93704c';
-  const boards = '#b99068';
+const BRICK = '#d3cabb';
+const FRAME = '#e9e6dd';
+
+/** The front wall's three pairs of tall windows, and what is outside them. */
+function frontWall(box: Box, sill: number, head: number, ceiling: number) {
   const front: Span = [-T, 0];
-  const windows = { guess: false, basis: PHOTOS };
-  const seen = { basis: PICTURE };
-  const scanned = { basis: SCAN };
-  // The room's own back wall, 0.15 m thick, behind its inside face.
-  const backWall: Span = [ROOM_BACK - 0.15, ROOM_BACK];
+  const windows: Extra = { guess: false, basis: PHOTOS, texture: 'brick' };
+  const trim: Extra = { ...DECOR, basis: SCAN };
+  box('front-below', [-HALF, HALF], [0, sill], front, BRICK, windows);
+  box('front-above', [-HALF, HALF], [head, ceiling], front, BRICK, windows);
+  let left = -HALF;
+  const inner: Span = [-T + 0.04, -T + 0.1];
+  const mid = (sill + head) / 2;
+  FRONT_WINDOWS.forEach(([a, b], i) => {
+    box(`front-pier-${i}`, [left, a], [sill, head], front, BRICK, windows);
+    box(
+      `window-${i}`,
+      [a, b],
+      [sill, head],
+      [-T / 2 - 0.02, -T / 2],
+      '#cfe2ee',
+      { guess: false, basis: PHOTOS, opacity: 0.16 }
+    );
+    for (const [name, x] of [
+      ['left', a + 0.05],
+      ['mullion', (a + b) / 2],
+      ['right', b - 0.05],
+    ] as const) {
+      const wide = name === 'mullion' ? 0.11 : 0.05;
+      box(
+        `window-${name}-${i}`,
+        [x - wide, x + wide],
+        [sill, head],
+        inner,
+        FRAME,
+        trim
+      );
+    }
+    for (const [name, y] of [
+      ['sill', sill + 0.05],
+      ['rail', mid],
+      ['head', head - 0.05],
+    ] as const)
+      box(
+        `window-${name}-${i}`,
+        [a, b],
+        [y - 0.05, y + 0.05],
+        inner,
+        FRAME,
+        trim
+      );
+    left = b;
+  });
+  box('front-pier-3', [left, HALF], [sill, head], front, BRICK, windows);
 
-  // Hallway.
-  const hallZ: Span = [BACK, backWall[0]];
-  box('hall-floor', [PARTITION, LIFT_X], [-0.2, 0], [BACK, ROOM_BACK], '#6d6558');
-  box(
-    'hall-ceiling',
-    [HALL_WEST, LIFT_X],
-    [ceiling, ceiling + 0.2],
-    hallZ,
-    '#eee8da',
-    DECOR
-  );
-  box('hall-end', [HALL_WEST, LIFT_X], [0, ceiling], [BACK - 0.2, BACK], cream);
-  box('hall-west', [PARTITION, HALL_WEST], [0, ceiling], hallZ, cream);
-  box(
-    'stair-door',
-    [LIFT_X - 0.03, LIFT_X],
-    [0, 2.2],
-    [-10.5, -9.4],
-    '#8d8f92',
-    DECOR
-  );
-  lift(box, ceiling, hallZ, '#c9bb9d');
+  // The view out: a red brick building with arched upper windows.
+  const out: Extra = {
+    ...DECOR,
+    basis: 'seen through the windows in the scan',
+  };
+  box('across-wall', [-13, 13], [-4, 8], [8, 8.3], '#9a4b3a', out);
+  for (let i = -5; i <= 5; i++) {
+    const x = i * 2.1;
+    box(
+      `across-glass-${i + 5}`,
+      [x - 0.45, x + 0.45],
+      [0.2, 2.2],
+      [7.95, 8],
+      '#2b3440',
+      out
+    );
+    box(
+      `across-arch-${i + 5}`,
+      [x - 0.55, x + 0.55],
+      [2.2, 2.45],
+      [7.9, 8],
+      '#d8cdb8',
+      out
+    );
+    box(
+      `across-crown-${i + 5}`,
+      [x - 0.3, x + 0.3],
+      [2.45, 2.62],
+      [7.9, 8],
+      '#d8cdb8',
+      out
+    );
+    box(
+      `across-ledge-${i + 5}`,
+      [x - 0.55, x + 0.55],
+      [0.08, 0.2],
+      [7.9, 8],
+      '#d8cdb8',
+      out
+    );
+  }
+}
 
-  // Suite 300 is L-shaped: a classroom across the front, and a lounge leg
-  // running back along the north side.
-  box('suite-floor', [-IN, IN], [-0.2, 0], [ROOM_BACK, -T], floor, scanned);
-  box(
-    'lounge-floor',
-    [-IN, LEG_EDGE],
-    [-0.2, 0],
-    [LEG_BACK, ROOM_BACK],
-    floor,
-    scanned
-  );
+/** Wooden joists across, beams front to back, square timber posts under them. */
+function timberwork(box: Box, ceiling: number) {
+  const wood = '#8d7254';
+  const scanned: Extra = { ...DECOR, basis: SCAN };
   box(
     'suite-ceiling',
     [-IN, IN],
     [ceiling, ceiling + 0.2],
     [ROOM_BACK, -T],
-    boards,
-    { ...DECOR, ...seen }
+    '#77634a',
+    scanned
   );
   box(
     'lounge-ceiling',
     [-IN, LEG_EDGE],
     [ceiling, ceiling + 0.2],
     [LEG_BACK, ROOM_BACK],
-    boards,
-    { ...DECOR, ...seen }
+    '#77634a',
+    scanned
+  );
+  for (let i = 0; -0.75 - i * 0.9 > LEG_BACK; i++) {
+    const z = -0.75 - i * 0.9;
+    box(
+      `joist-${i}`,
+      [-IN, z > ROOM_BACK ? IN : LEG_EDGE],
+      [ceiling - 0.2, ceiling],
+      [z - 0.06, z + 0.06],
+      wood,
+      scanned
+    );
+  }
+  const under = ceiling - 0.42;
+  const [north, south] = COLUMN_ROWS;
+  box(
+    'beam-north',
+    [north - 0.12, north + 0.12],
+    [under, ceiling - 0.2],
+    [LEG_BACK, -T],
+    wood,
+    scanned
+  );
+  box(
+    'beam-south',
+    [south - 0.12, south + 0.12],
+    [under, ceiling - 0.2],
+    [ROOM_BACK, -T],
+    wood,
+    scanned
+  );
+  box(
+    'beam-back',
+    [LEG_EDGE, IN],
+    [under, ceiling - 0.2],
+    [ROOM_BACK, ROOM_BACK + 0.24],
+    wood,
+    scanned
+  );
+  const post = '#c2ad89';
+  COLUMN_Z.forEach((z, i) => {
+    for (const [row, x] of [
+      ['north', north],
+      ['south', south],
+    ] as const) {
+      // Only the north row runs on into the lounge.
+      if (row === 'south' && z < ROOM_BACK) continue;
+      box(
+        `column-${row}-${i}`,
+        [x - 0.11, x + 0.11],
+        [0, under],
+        [z - 0.11, z + 0.11],
+        post,
+        { basis: SCAN }
+      );
+    }
+  });
+  box('pilaster-south', [IN - 0.14, IN], [0, ceiling], [-7.62, -7.34], post, {
+    basis: SCAN,
+  });
+}
+
+/** The silver duct, the black pipes and the hanging tube lights. */
+function services(box: Box, ceiling: number) {
+  const scanned: Extra = { ...DECOR, basis: SCAN };
+  const pipe = '#17181a';
+  box(
+    'duct',
+    [LEG_EDGE - 0.66, LEG_EDGE - 0.3],
+    [2.5, 2.86],
+    [LEG_BACK, ROOM_BACK + 0.5],
+    '#c3c9ce',
+    { ...scanned, shape: 'tube-z' }
+  );
+  box(
+    'pipe-lounge',
+    [LEG_EDGE - 0.2, LEG_EDGE - 0.1],
+    [2.8, 2.9],
+    [LEG_BACK, ROOM_BACK],
+    pipe,
+    { ...scanned, shape: 'tube-z' }
+  );
+  box(
+    'pipe-back',
+    [LEG_EDGE, IN],
+    [2.62, 2.72],
+    [ROOM_BACK + 0.28, ROOM_BACK + 0.38],
+    pipe,
+    { ...scanned, shape: 'tube-x' }
+  );
+  const runs: ReadonlyArray<readonly [number, number]> = [
+    [-4.9, -2.2],
+    [-4.9, -5.6],
+    [-1.6, -3.9],
+    [1.7, -3.9],
+    [4.7, -2.2],
+    [4.7, -5.6],
+    [-4.4, -9.9],
+    [-4.4, -12.6],
+    [-1.9, -10.6],
+  ];
+  runs.forEach(([x, z], i) => {
+    for (const [j, side] of [-0.16, 0.16].entries()) {
+      box(
+        `light-${i}-${j}`,
+        [x + side - 0.035, x + side + 0.035],
+        [2.42, 2.49],
+        [z - 1.15, z + 1.15],
+        '#fffaf0',
+        { ...scanned, glow: true }
+      );
+      box(
+        `cord-${i}-${j}`,
+        [x + side - 0.005, x + side + 0.005],
+        [2.49, ceiling],
+        [z - 0.005, z + 0.005],
+        pipe,
+        scanned
+      );
+    }
+  });
+}
+
+/** Everything standing in the room, placed as the scan shows it. */
+function furniture(box: Box) {
+  const three = [-0.55, 0, 0.55];
+  // Two tables end to end, then three, then three, each row running across.
+  for (const [row, z, from, count] of [
+    ['a', -3.7, -1.72, 2],
+    ['b', -5.13, -2.52, 3],
+    ['c', -6.47, -2.46, 3],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const at = { x: from + 0.86 + i * 1.72, z, yaw: 0 };
+      table(box, `table-${row}${i}`, at, 1.7, three);
+    }
+  }
+  // Three tables angled by each side wall.
+  for (const [name, x, z, yaw, seats] of [
+    ['north-0', -4.56, -3.27, 0.52, three],
+    ['north-1', -4.63, -4.83, 0.52, three],
+    ['north-2', -5.03, -6.17, 0.52, three],
+    ['south-0', 3.22, -2.98, -0.7, [0]],
+    ['south-1', 4.02, -4.43, -0.59, three],
+    ['south-2', 4.06, -6.13, -0.59, three],
+  ] as const)
+    table(box, `table-${name}`, { x, z, yaw }, 1.65, seats);
+
+  // Screens on stands between the window pairs, a small cart between them.
+  screen(
+    box,
+    'tv-south',
+    { x: 1.97, z: -0.72, yaw: Math.PI },
+    [0.85, 1.78],
+    true
+  );
+  screen(
+    box,
+    'tv-north',
+    { x: -1.81, z: -0.72, yaw: Math.PI },
+    [0.88, 1.82],
+    true
+  );
+  const cart = placed(box, 'cart', { x: -0.35, z: -0.75, yaw: 0 }, SCAN);
+  cart('block', [0, 0], [0.62, 0.45], BLOCK_Y, CHROME, BLOCK);
+  cart('shelf', [0, 0], [0.62, 0.45], [0.72, 0.76], FRAME);
+  cart('case', [0, 0], [0.5, 0.36], [0.76, 1.0], '#c9c7c0');
+  for (const [i, u] of [-0.27, 0.27].entries())
+    cart(`leg-${i}`, [u, 0], [0.04, 0.04], [0, 0.72], CHROME);
+
+  // The rolling whiteboard in the front north corner.
+  const board = placed(
+    box,
+    'whiteboard',
+    { x: -5.45, z: -1.4, yaw: 2.36 },
+    SCAN
+  );
+  board('block', [0, 0], [1.45, 0.4], BLOCK_Y, CHROME, BLOCK);
+  board('panel', [0, 0], [1.35, 0.05], [0.68, 1.82], '#f7f7f4');
+  for (const [i, u] of [-0.72, 0.72].entries()) {
+    board(`post-${i}`, [u, 0], [0.05, 0.05], [0.05, 1.86], CHROME);
+    board(`foot-${i}`, [u, 0], [0.07, 0.6], [0.03, 0.08], CHROME);
+  }
+
+  // Three armchairs under the lounge windows, two against the cream wall.
+  [-10.08, -11.33, -12.67].forEach((z, i) =>
+    armchair(box, `armchair-north-${i}`, { x: -IN + 0.58, z, yaw: Math.PI / 2 })
+  );
+  [-9.37, -11.36].forEach((z, i) =>
+    armchair(box, `armchair-inner-${i}`, {
+      x: LEG_EDGE - 0.5,
+      z,
+      yaw: -Math.PI / 2,
+    })
+  );
+  sideTable(box, 'side-north-0', -IN + 0.42, -10.7);
+  sideTable(box, 'side-north-1', -IN + 0.42, -12.0);
+  sideTable(box, 'side-inner', LEG_EDGE - 0.34, -10.0);
+  const plant = placed(
+    box,
+    'plant',
+    { x: LEG_EDGE - 0.34, z: -10, yaw: 0 },
+    SCAN
+  );
+  plant('pot', [0, 0], [0.16, 0.16], [0.62, 0.76], FRAME, {
+    solid: false,
+    shape: 'round',
+  });
+  plant('leaves', [0, 0], [0.24, 0.24], [0.76, 0.94], '#4d7a3c', {
+    solid: false,
+    shape: 'round',
+  });
+}
+
+/** The cream walls: what hangs on them, and the doors at the lounge's end. */
+function creamWalls(box: Box) {
+  const flat: Extra = { ...DECOR, basis: SCAN };
+  const face = (name: string, z: Span, y: Span, color: string, out = 0.03) =>
+    box(name, [LEG_EDGE - out, LEG_EDGE], y, z, color, flat);
+  screen(
+    box,
+    'tv-inner',
+    { x: LEG_EDGE - 0.05, z: -10.05, yaw: -Math.PI / 2 },
+    [0.9, 1.82],
+    false
+  );
+  face('plaque-inner', [-11.72, -11.34], [1.5, 1.92], '#35589a');
+  face('plaque-inner-card', [-11.64, -11.42], [1.6, 1.82], FRAME, 0.04);
+  face('switch', [-11.62, -11.54], [1.14, 1.28], FRAME);
+  face('fire-pull', [-11.48, -11.39], [1.14, 1.3], '#c22d22', 0.05);
+  face('thermostat', [-11.33, -11.2], [1.18, 1.27], FRAME);
+  face('extinguisher', [-9.1, -8.96], [0.85, 1.35], '#c4271d', 0.14);
+  box(
+    'clock',
+    [LEG_EDGE - 0.04, LEG_EDGE],
+    [2.2, 2.4],
+    [-8.6, -8.4],
+    FRAME,
+    flat
+  );
+  face('skirting-a', [-12.0, ROOM_BACK], [0, 0.1], FRAME, 0.02);
+
+  // The front face of the inside corner: a screen and a blue plaque.
+  const wall: Span = [ROOM_BACK, ROOM_BACK + 0.03];
+  screen(
+    box,
+    'tv-back',
+    { x: 1.2, z: ROOM_BACK + 0.05, yaw: 0 },
+    [0.92, 1.84],
+    false
+  );
+  box('plaque-back', [-0.35, 0.03], [1.5, 1.9], wall, '#35589a', flat);
+  box(
+    'plaque-back-card',
+    [-0.27, -0.05],
+    [1.6, 1.8],
+    [ROOM_BACK, ROOM_BACK + 0.04],
+    FRAME,
+    flat
+  );
+  box(
+    'skirting-back',
+    [LEG_EDGE, IN],
+    [0, 0.1],
+    [ROOM_BACK, ROOM_BACK + 0.02],
+    FRAME,
+    flat
   );
 
-  // The back of the classroom, with the red door's opening into the hallway.
-  const before = SUITE_X - SUITE_DOOR_HALF;
-  const after = SUITE_X + SUITE_DOOR_HALF;
-  box('room-back-north', [LEG_EDGE, before], [0, ceiling], backWall, cream);
-  box('room-back-south', [after, IN], [0, ceiling], backWall, cream);
+  // Closed doors on the lounge's end wall: a pair, and a single one.
+  const end: Span = [LEG_BACK, LEG_BACK + 0.04];
+  const maroon = '#7d322a';
+  for (const [name, x] of [
+    ['end-door-a', [-4.07, -3.135]],
+    ['end-door-b', [-3.105, -2.17]],
+    ['end-door-c', [-1.75, -0.85]],
+  ] as const) {
+    box(name, [x[0], x[1]], [0, 2.12], end, maroon, flat);
+    box(
+      `${name}-handle`,
+      [x[1] - 0.16, x[1] - 0.06],
+      [1.0, 1.06],
+      [LEG_BACK, LEG_BACK + 0.09],
+      CHROME,
+      flat
+    );
+  }
+}
+
+/** Lift landing, a bare hallway, and the meeting room as the scan shows it. */
+function thirdFloor(): Part[] {
+  const { parts, box } = build(3);
+  const ceiling = d.upperCeiling.value;
+  const sill = d.windowSill.value;
+  const head = Math.min(sill + d.windowHeight.value, ceiling - 0.08);
+  const cream = '#f7f2e6';
+  const floor = '#8f5a30';
+  const scanned: Extra = { basis: SCAN };
+  const plaster: Extra = { basis: SCAN };
+  // No picture shows the hallway, so it is bare: floor, walls and a ceiling.
+  const unseen: Extra = { basis: NO_HALL };
+  const doorFrom = d.suiteDoorZ.value - d.suiteDoorWidth.value / 2;
+  const doorTo = d.suiteDoorZ.value + d.suiteDoorWidth.value / 2;
+  const inner: Span = [LEG_EDGE, LEG_EDGE + 0.15];
+  const vestibule = doorTo + 0.6;
+
+  const hall: Span = [BACK, vestibule];
+  box('hall-floor', [inner[0], LIFT_X], [-0.2, 0], hall, floor, unseen);
   box(
-    'room-back-top',
-    [before, after],
-    [d.liftDoorHeight.value, ceiling],
-    backWall,
-    cream
+    'hall-ceiling',
+    [inner[1], LIFT_X],
+    [ceiling, ceiling + 0.2],
+    hall,
+    '#eee8da',
+    { ...DECOR, ...unseen }
   );
   box(
-    'lounge-inner',
-    [LEG_EDGE, LEG_EDGE + 0.15],
+    'hall-end',
+    [HALL_WEST, LIFT_X],
     [0, ceiling],
-    [LEG_BACK, backWall[0]],
+    [BACK - 0.2, BACK],
     cream,
-    scanned
+    unseen
+  );
+  box(
+    'hall-west',
+    [HALL_WEST - 0.15, HALL_WEST],
+    [0, ceiling],
+    [BACK, LEG_BACK - 0.2],
+    cream,
+    unseen
+  );
+  box(
+    'hall-back',
+    [inner[1], HALL_WEST],
+    [0, ceiling],
+    [LEG_BACK - 0.2, LEG_BACK],
+    cream,
+    unseen
+  );
+  box(
+    'hall-front',
+    [inner[1], LIFT_X],
+    [0, ceiling],
+    [vestibule, vestibule + 0.15],
+    cream,
+    unseen
+  );
+  lift(box, ceiling, hall, cream);
+
+  // The room is L-shaped: the classroom across the front, and a lounge leg
+  // running back along the north side.
+  box('suite-floor', [-IN, IN], [-0.2, 0], [ROOM_BACK, -T], floor, {
+    ...scanned,
+    texture: 'planks',
+  });
+  box(
+    'lounge-floor',
+    [-IN, LEG_EDGE],
+    [-0.2, 0],
+    [LEG_BACK, ROOM_BACK],
+    floor,
+    { ...scanned, texture: 'planks' }
+  );
+
+  box(
+    'room-back',
+    [inner[1], IN],
+    [0, ceiling],
+    [ROOM_BACK - 0.15, ROOM_BACK],
+    cream,
+    plaster
+  );
+  box(
+    'lounge-inner-near',
+    inner,
+    [0, ceiling],
+    [doorTo, ROOM_BACK],
+    cream,
+    plaster
+  );
+  box(
+    'lounge-inner-far',
+    inner,
+    [0, ceiling],
+    [LEG_BACK, doorFrom],
+    cream,
+    plaster
+  );
+  box(
+    'lounge-inner-top',
+    inner,
+    [2.12, ceiling],
+    [doorFrom, doorTo],
+    cream,
+    plaster
+  );
+  for (const [name, z] of [
+    ['door-frame-a', [doorFrom - 0.07, doorFrom]],
+    ['door-frame-b', [doorTo, doorTo + 0.07]],
+  ] as const)
+    box(name, [LEG_EDGE - 0.03, LEG_EDGE], [0, 2.19], [z[0], z[1]], '#1b1614', {
+      ...DECOR,
+      ...scanned,
+    });
+  box(
+    'door-frame-top',
+    [LEG_EDGE - 0.03, LEG_EDGE],
+    [2.12, 2.19],
+    [doorFrom, doorTo],
+    '#1b1614',
+    { ...DECOR, ...scanned }
   );
   box(
     'lounge-end',
-    [-IN, LEG_EDGE + 0.15],
+    [-IN, inner[1]],
     [0, ceiling],
     [LEG_BACK - 0.2, LEG_BACK],
-    brick,
-    scanned
-  );
-  box(
-    'fire-pull',
-    [before - 0.3, before - 0.2],
-    [1.15, 1.35],
-    [ROOM_BACK, ROOM_BACK + 0.04],
-    '#c22d22',
-    { ...DECOR, ...seen }
+    cream,
+    plaster
   );
 
-  const level = { sill, head, ceiling, brick };
-  sideWall(box, 'north', [LEG_BACK, -T], NORTH_WINDOWS, level);
+  const level = { head, ceiling };
+  sideWall(box, 'north', [LEG_BACK, -T], NORTH_WINDOWS, {
+    ...level,
+    sill: d.northSill.value,
+  });
   sideWall(
     box,
     'south',
-    [backWall[0], -T],
+    [ROOM_BACK - 0.15, -T],
     SOUTH_WINDOWS,
-    level,
-    SOUTH_WINDOWS[1]
+    { ...level, sill },
+    SOUTH_WINDOWS[0]
   );
-
-  // Round timber columns in two rows, drawn square, with the beams on them.
-  const gap = d.columnSpacing.value;
-  for (let i = 0; i < 3; i++) {
-    const z = -2.6 - i * gap;
-    const inClassroom = z > ROOM_BACK;
-    for (const [row, x] of [
-      ['north', -2.35],
-      ['south', 2.75],
-    ] as const) {
-      // Only the north row runs on into the lounge.
-      if (row === 'south' && !inClassroom) continue;
-      box(
-        `column-${row}-${i}`,
-        [x - 0.14, x + 0.14],
-        [0, ceiling],
-        [z - 0.14, z + 0.14],
-        timber,
-        { basis: PLAN }
-      );
-    }
-    box(
-      `beam-${i}`,
-      [-IN, inClassroom ? IN : LEG_EDGE],
-      [ceiling - 0.28, ceiling],
-      [z - 0.12, z + 0.12],
-      timber,
-      { ...DECOR, ...seen }
-    );
-  }
-  box(
-    'duct',
-    [-4.6, -4.1],
-    [ceiling - 0.62, ceiling - 0.3],
-    [LEG_BACK, -0.8],
-    '#b9bec4',
-    { ...DECOR, ...seen }
-  );
-  box(
-    'sprinkler',
-    [1.6, 1.66],
-    [ceiling - 0.36, ceiling - 0.3],
-    [ROOM_BACK, -0.5],
-    '#b3372c',
-    { ...DECOR, ...seen }
-  );
-  for (const [i, [x, from, to]] of [
-    [-1.2, -7, -1.5],
-    [1.2, -7, -1.5],
-    [-3.8, -13.5, -8.5],
-  ].entries()) {
-    box(
-      `light-${i}`,
-      [x - 0.06, x + 0.06],
-      [ceiling - 0.4, ceiling - 0.34],
-      [from, to],
-      '#fff6dc',
-      { ...DECOR, ...seen }
-    );
-  }
-
-  // Front wall: a band under the windows, a band over, and the piers between.
-  box('front-below', [-HALF, HALF], [0, sill], front, brick, windows);
-  box('front-above', [-HALF, HALF], [head, ceiling], front, brick, windows);
-  let left = -HALF;
-  FRONT_WINDOWS.forEach(([a, b], i) => {
-    box(`front-pier-${i}`, [left, a], [sill, head], front, brick, windows);
-    box(
-      `window-${i}`,
-      [a, b],
-      [sill, head],
-      [-T / 2 - 0.02, -T / 2],
-      '#bfe1f2',
-      windows
-    );
-    box(
-      `window-bar-${i}`,
-      [(a + b) / 2 - 0.09, (a + b) / 2 + 0.09],
-      [sill, head],
-      [-T / 2 - 0.05, -T / 2 - 0.02],
-      '#4a3b2c',
-      DECOR
-    );
-    box(
-      `window-rail-${i}`,
-      [a, b],
-      [(sill + head) / 2 - 0.04, (sill + head) / 2 + 0.04],
-      [-T / 2 - 0.05, -T / 2 - 0.02],
-      '#4a3b2c',
-      DECOR
-    );
-    left = b;
-  });
-  box('front-pier-3', [left, HALF], [sill, head], front, brick, windows);
-
-  // Televisions on stands between the window pairs.
-  for (const [i, x] of [-2.25, 2.2].entries()) {
-    box(
-      `tv-stand-${i}`,
-      [x - 0.06, x + 0.06],
-      [0, 1.1],
-      [-0.86, -0.74],
-      '#3a3d40',
-      seen
-    );
-    box(
-      `tv-${i}`,
-      [x - 0.65, x + 0.65],
-      [1.1, 1.85],
-      [-0.84, -0.76],
-      '#15171a',
-      { ...DECOR, ...seen }
-    );
-  }
-
-  // A classroom table running towards the windows. Furniture is invented.
-  box('table-top', [-0.65, 0.65], [0.72, 0.8], [-5.6, -2.4], '#5a3b24');
-  box('table-base', [-0.3, 0.3], [0, 0.72], [-5.0, -3.0], '#3f2a1a');
-  [-5.0, -4.0, -3.0].forEach((z, i) => {
-    for (const [side, x, back] of [
-      ['north', -1.0, -1.22],
-      ['south', 1.0, 1.22],
-    ] as const) {
-      box(
-        `chair-${side}-${i}`,
-        [x - 0.23, x + 0.23],
-        [0, 0.46],
-        [z - 0.23, z + 0.23],
-        '#2f4750'
-      );
-      box(
-        `chair-${side}-${i}-back`,
-        [back - 0.04, back + 0.04],
-        [0.46, 0.95],
-        [z - 0.23, z + 0.23],
-        '#2f4750'
-      );
-    }
-  });
-
-  // Armchairs down the lounge leg.
-  [-9.6, -11.4, -13.2].forEach((z, i) => {
-    box(
-      `armchair-${i}`,
-      [-6.1, -5.3],
-      [0, 0.45],
-      [z - 0.4, z + 0.4],
-      '#6b4a3a'
-    );
-    box(
-      `armchair-${i}-back`,
-      [-6.3, -6.1],
-      [0, 0.95],
-      [z - 0.4, z + 0.4],
-      '#6b4a3a'
-    );
-  });
+  frontWall(box, sill, head, ceiling);
+  timberwork(box, ceiling);
+  services(box, ceiling);
+  creamWalls(box);
+  furniture(box);
   return parts;
 }
 
@@ -900,13 +1347,14 @@ export const DOORS: Record<Level, Door[]> = {
     door({
       id: 'suite',
       level: 3,
-      x: SUITE_X,
-      z: ROOM_BACK - 0.075,
-      across: 'x',
+      x: LEG_EDGE + 0.075,
+      z: d.suiteDoorZ.value,
+      across: 'z',
       width: d.suiteDoorWidth.value,
-      height: d.liftDoorHeight.value,
-      color: '#6e1f1f',
-      basis: 'a dark red door in a room picture; its position is guessed',
+      height: 2.12,
+      color: '#7d322a',
+      bar: true,
+      basis: 'the maroon push-bar doors under the exit sign in the scan',
     }),
   ],
 };

@@ -7,6 +7,7 @@
 import {
   BoxGeometry,
   CanvasTexture,
+  CylinderGeometry,
   EdgesGeometry,
   Group,
   LineBasicMaterial,
@@ -15,11 +16,13 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
+  RepeatWrapping,
   SRGBColorSpace,
   type Object3D,
 } from 'three';
 import { EmbodiedController } from '@/lib/cod';
 import { liftDoorOpenness, type Ride } from './ride';
+import { paint, TILE } from './surfaces';
 import {
   DOORS,
   PARTS,
@@ -41,30 +44,82 @@ interface LiveDoor {
   open: number;
 }
 
-function partMesh(part: Part): Mesh {
+function shapeOf(part: Part) {
+  const [x, y, z] = part.max.map((high, i) => high - part.min[i]);
+  if (part.shape === 'round') return new CylinderGeometry(x / 2, x / 2, y, 20);
+  if (part.shape === 'tube-z')
+    return new CylinderGeometry(x / 2, x / 2, z, 20).rotateX(Math.PI / 2);
+  if (part.shape === 'tube-x')
+    return new CylinderGeometry(y / 2, y / 2, x, 12).rotateZ(Math.PI / 2);
+  return new BoxGeometry(x, y, z);
+}
+
+/** Lay a tiled surface by world metres, so neighbouring boxes line up. */
+function tile(mesh: Mesh) {
+  const { position, normal, uv } = mesh.geometry.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const x = position.getX(i) + mesh.position.x;
+    const y = position.getY(i) + mesh.position.y;
+    const z = position.getZ(i) + mesh.position.z;
+    const [u, v] =
+      Math.abs(normal.getX(i)) > 0.5
+        ? [z, y]
+        : Math.abs(normal.getY(i)) > 0.5
+          ? [x, z]
+          : [x, y];
+    uv.setXY(i, u / TILE, v / TILE);
+  }
+}
+
+function partMesh(part: Part, surfaces: Map<string, CanvasTexture>): Mesh {
   const [x0, y0, z0] = part.min;
   const [x1, y1, z1] = part.max;
-  const geometry = new BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
-  const glass = /^L3-window-((north|south)-)?\d+$/.test(part.id);
-  const material = glass
-    ? new MeshBasicMaterial({ color: part.color })
-    : new MeshLambertMaterial({ color: part.color });
-  const mesh = new Mesh(geometry, material);
+  let map = part.texture ? surfaces.get(part.texture) : undefined;
+  if (part.texture && !map) {
+    const canvas = paint(part.texture);
+    if (canvas) {
+      map = new CanvasTexture(canvas);
+      map.colorSpace = SRGBColorSpace;
+      map.wrapS = map.wrapT = RepeatWrapping;
+      map.anisotropy = 8;
+      surfaces.set(part.texture, map);
+    }
+  }
+  const look = {
+    color: map ? '#ffffff' : part.color,
+    map: map ?? null,
+    transparent: part.opacity !== undefined,
+    opacity: part.opacity ?? 1,
+    depthWrite: part.opacity === undefined,
+  };
+  const material =
+    part.glow || part.opacity !== undefined
+      ? new MeshBasicMaterial(look)
+      : new MeshLambertMaterial(look);
+  const mesh = new Mesh(shapeOf(part), material);
   mesh.name = part.id;
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  mesh.rotation.y = part.yaw ?? 0;
+  if (map) tile(mesh);
   mesh.updateMatrixWorld(true);
   return mesh;
 }
 
-function sign(text: string, at: Vec3, width: number, turn = 0): Mesh | null {
+function sign(
+  text: string,
+  at: Vec3,
+  width: number,
+  turn = 0,
+  [paper, ink] = ['#1f2a30', '#f4e3bd']
+): Mesh | null {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#1f2a30';
+  ctx.fillStyle = paper;
   ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#f4e3bd';
+  ctx.fillStyle = ink;
   ctx.font = 'bold 72px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -90,9 +145,10 @@ function signs(level: Level): Mesh[] {
           sign('1', [4.49, 1.9, -19.4], 0.9, west),
         ]
       : [
-          sign('SUITE 300', [3.01, 1.75, -13.2], 0.8, Math.PI / 2),
-          sign('3', [4.49, 1.9, -19.4], 0.9, west),
-          sign('STAIRS', [4.46, 2.4, -9.95], 0.7, west),
+          sign('EXIT', [-0.77, 2.34, -12.93], 0.5, west, [
+            '#f2efe6',
+            '#c8261c',
+          ]),
         ];
   return made.filter((m): m is Mesh => m !== null);
 }
@@ -129,13 +185,17 @@ export class LuptonWorld {
       transparent: true,
       opacity: 0.35,
     });
+    const surfaces = new Map<string, CanvasTexture>();
     for (const part of PARTS[level]) {
-      const mesh = partMesh(part);
+      const mesh = partMesh(part, surfaces);
       if (part.solid) solids.push({ mesh, surface: 'concrete' });
       if (part.hidden) continue;
       this.group.add(mesh);
+      // Outlines only where a box stands for something with edges.
+      if (part.texture || part.shape || part.glow || part.opacity) continue;
       const lines = new LineSegments(new EdgesGeometry(mesh.geometry), edge);
       lines.position.copy(mesh.position);
+      lines.rotation.copy(mesh.rotation);
       this.group.add(lines);
     }
     for (const s of signs(level)) this.group.add(s);
@@ -173,6 +233,15 @@ export class LuptonWorld {
         new LineBasicMaterial({ color: '#2a241d' })
       );
       mesh.add(lines);
+      if (door.bar) {
+        // On the room side, which is the -x face of a door running along z.
+        const bar = new Mesh(
+          new BoxGeometry(0.05, 0.05, (door.width / 2) * 0.82),
+          new MeshLambertMaterial({ color: '#c4c9ce' })
+        );
+        bar.position.set(-0.06, 1.05 - door.height / 2, 0);
+        mesh.add(bar);
+      }
       this.group.add(mesh);
       return mesh;
     };

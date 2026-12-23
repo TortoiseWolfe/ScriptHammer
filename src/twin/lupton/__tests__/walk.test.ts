@@ -104,9 +104,12 @@ describe('walking the route', () => {
     expect(world.level).toBe(3);
 
     walkTo(world, 3.6, -21);
-    walkTo(world, 3.6, -8.8);
-    walkTo(world, 3.6, -6.2);
-    const end = walkTo(world, 1.9, -2.2);
+    // Along the hallway, through the maroon doors, and down to the windows.
+    walkTo(world, 3.6, -12.93);
+    walkTo(world, -1.7, -12.93);
+    walkTo(world, -3.4, -12.4);
+    walkTo(world, -3.2, -8.4);
+    const end = walkTo(world, -3.1, -2.2);
     expect(end.y).toBeCloseTo(0, 1);
     world.dispose();
   });
@@ -156,28 +159,30 @@ describe('walking the route', () => {
     expect(walk(hall, Math.PI / 2, 3).x).toBeGreaterThan(3);
     expect(walk(hall, -Math.PI / 2, 3).x).toBeLessThan(4.5);
     hall.dispose();
-    const room = new LuptonWorld(3, [0, 0, -6.6]);
-    expect(walk(room, BACK, 3).z).toBeLessThan(-5.6);
+    const room = new LuptonWorld(3, [0, 0, -7.6]);
+    // The chairs behind the back row hold.
+    expect(walk(room, BACK, 3).z).toBeLessThan(-7.3);
+    expect(room.controller.position.y).toBeCloseTo(0, 1);
     room.dispose();
   });
 
   it('walks down the lounge leg, and not into the inside of the L', () => {
-    const world = new LuptonWorld(3, [-1.8, 0, -6.8]);
-    walkTo(world, -3.8, -8);
-    walkTo(world, -3.8, -13);
+    const world = new LuptonWorld(3, [-3.2, 0, -7.6]);
+    walkTo(world, -3.4, -8.6);
+    walkTo(world, -3.4, -12.4);
+    walkTo(world, -3.4, -8.6);
     // Turned south, the leg's inner wall holds.
-    expect(walk(world, -Math.PI / 2, 3).x).toBeLessThan(-1);
+    expect(walk(world, -Math.PI / 2, 3).x).toBeLessThan(-0.9);
     world.dispose();
-    const corner = new LuptonWorld(3, [0, 0, -6.8]);
-    expect(walk(corner, AHEAD, 3).z).toBeGreaterThan(-7.6);
+    const corner = new LuptonWorld(3, [0, 0, -7.6]);
+    expect(walk(corner, AHEAD, 3).z).toBeGreaterThan(-8);
     corner.dispose();
   });
 
   it('has windows on both side walls', () => {
     const count = (side: string) =>
-      PARTS[3].filter((p) =>
-        new RegExp(`^L3-window-${side}-\\d+$`).test(p.id)
-      ).length;
+      PARTS[3].filter((p) => new RegExp(`^L3-window-${side}-\\d+$`).test(p.id))
+        .length;
     expect(count('north')).toBe(3);
     expect(count('south')).toBe(2);
   });
