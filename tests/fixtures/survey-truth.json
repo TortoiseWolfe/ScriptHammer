@@ -1,0 +1,66 @@
+{
+  "tool": "pyproj 3.8.0, PROJ 9.8.1",
+  "epoch": 2025.3,
+  "datumStep": "Conversion from NAD83(2011) (geog3D) to NAD83(2011) (geocentric) + Inverse of ITRF2014 to NAD83(2011) (1) + Conversion from ITRF2014 (geocentric) to ITRF2014 (geog3D) (with axis order normalized for visualization)",
+  "datumPipeline": "proj=pipeline step proj=unitconvert xy_in=deg z_in=m xy_out=rad z_out=m step proj=cart ellps=GRS80 step inv proj=helmert x=1.0053 y=-1.90921 z=-0.54157 rx=0.02678138 ry=-0.00042027 rz=0.01093206 s=0.00036891 dx=0.00079 dy=-0.0006 dz=-0.00144 drx=6.667e-05 dry=-0.00075744 drz=-5.133e-05 ds=-7.201e-05 t_epoch=2010 convention=coordinate_frame step inv proj=cart ellps=GRS80 step proj=unitconvert xy_in=rad z_in=m xy_out=deg z_out=m",
+  "points": {
+    "origin": {
+      "x": 0.0,
+      "z": 0.0,
+      "lon": -85.30953941,
+      "lat": 35.04360324,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.781
+    },
+    "luptonDoor": {
+      "x": 53.97,
+      "z": -88.46,
+      "lon": -85.30893148,
+      "lat": 35.04439233,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    },
+    "republicCentre": {
+      "x": -245.6,
+      "z": -542.6,
+      "lon": -85.3121305,
+      "lat": 35.04853143,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    },
+    "maclellan": {
+      "x": -131.0,
+      "z": -447.3,
+      "lon": -85.31089213,
+      "lat": 35.04765496,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    },
+    "volunteerLife": {
+      "x": 155.0,
+      "z": -260.4,
+      "lon": -85.30779224,
+      "lat": 35.04592665,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    },
+    "readHouse": {
+      "x": -148.1,
+      "z": -273.2,
+      "lon": -85.31111186,
+      "lat": 35.04608833,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    },
+    "oceanJourney": {
+      "x": -75.7,
+      "z": -1380.1,
+      "lon": -85.31011279,
+      "lat": 35.05605425,
+      "shiftEastM": -0.851,
+      "shiftNorthM": 0.782
+    }
+  },
+  "gridConvergenceDeg": 0.9708584775668818,
+  "pointScale": 0.999892990168559
+}
