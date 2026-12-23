@@ -228,7 +228,9 @@ function hingeDoor(root: Object3D, group: Group): [Object3D, Object3D] {
   }
 
   if (!moved[0] || !moved[1] || !pane)
-    throw new Error('The building model has no front door where one is expected');
+    throw new Error(
+      'The building model has no front door where one is expected'
+    );
 
   const sheet = (x0: number, x1: number, y0: number, y1: number) => {
     const mesh = new Mesh(new PlaneGeometry(x1 - x0, y1 - y0), pane);

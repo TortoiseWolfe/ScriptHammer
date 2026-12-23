@@ -28,8 +28,7 @@ let building: Building;
 beforeAll(async () => {
   building = await loadBuilding(readModel);
 });
-const open = (level?: Level, at?: Vec3) =>
-  new LuptonWorld(building, level, at);
+const open = (level?: Level, at?: Vec3) => new LuptonWorld(building, level, at);
 
 /** Walk for `seconds` facing `yaw`, with the doors working as they do live. */
 function walk(

@@ -397,7 +397,9 @@ export default function LuptonWalk() {
 
   return (
     <main className="bg-base-300 text-base-content fixed inset-0 z-[60]">
+      {/* No tone mapping: a wall draws in the color its file states. */}
       <Canvas
+        flat
         camera={{
           fov: verticalFov(16 / 9),
           near: 0.08,

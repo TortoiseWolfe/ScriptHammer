@@ -332,6 +332,7 @@ function groundFloor(): Part[] {
   const ceiling = d.lobbyCeiling.value;
   const wall = '#cbbd9f';
   const north = d.lobbyNorthSide.value;
+  const dark = '#3d3a37';
 
   // Outside is the real building and street (building.ts). These boxes only
   // stop the walker there; none of them is drawn.
@@ -355,7 +356,14 @@ function groundFloor(): Part[] {
   box('edge-right', [HALF, HALF + 0.2], [STREET, STREET + 2], [0, 9], none, {
     hidden: true,
   });
-  box('front-l', [-HALF, -out], [STREET, ceiling], [DOOR_Z - 0.1, 0], none, stop);
+  box(
+    'front-l',
+    [-HALF, -out],
+    [STREET, ceiling],
+    [DOOR_Z - 0.1, 0],
+    none,
+    stop
+  );
   box('front-r', [out, HALF], [STREET, ceiling], [DOOR_Z - 0.1, 0], none, stop);
 
   // Inside the door from here on. Entry, just behind it.
@@ -801,48 +809,6 @@ function frontWall(box: Box, sill: number, head: number, ceiling: number) {
     left = b;
   });
   box('front-pier-3', [left, HALF], [sill, head], front, BRICK, windows);
-
-  // The view out: a red brick building with arched upper windows.
-  const out: Extra = {
-    ...DECOR,
-    basis: 'seen through the windows in the scan',
-  };
-  box('across-wall', [-13, 13], [-4, 8], [8, 8.3], '#9a4b3a', out);
-  for (let i = -5; i <= 5; i++) {
-    const x = i * 2.1;
-    box(
-      `across-glass-${i + 5}`,
-      [x - 0.45, x + 0.45],
-      [0.2, 2.2],
-      [7.95, 8],
-      '#2b3440',
-      out
-    );
-    box(
-      `across-arch-${i + 5}`,
-      [x - 0.55, x + 0.55],
-      [2.2, 2.45],
-      [7.9, 8],
-      '#d8cdb8',
-      out
-    );
-    box(
-      `across-crown-${i + 5}`,
-      [x - 0.3, x + 0.3],
-      [2.45, 2.62],
-      [7.9, 8],
-      '#d8cdb8',
-      out
-    );
-    box(
-      `across-ledge-${i + 5}`,
-      [x - 0.55, x + 0.55],
-      [0.08, 0.2],
-      [7.9, 8],
-      '#d8cdb8',
-      out
-    );
-  }
 }
 
 /** Wooden joists across, beams front to back, square timber posts under them. */
@@ -1364,7 +1330,8 @@ export const DOORS: Record<Level, Door[]> = {
       openWithin: 2.6,
       color: '#000000',
       model: true,
-      basis: "the leaves are the building model's own; that they swing out is a guess",
+      basis:
+        "the leaves are the building model's own; that they swing out is a guess",
     }),
     door({
       id: 'inner',

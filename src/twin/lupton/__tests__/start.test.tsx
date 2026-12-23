@@ -19,9 +19,7 @@ vi.mock('@react-three/fiber', () => ({
 // The server has no building file.
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async (original) => {
   const real =
-    await original<
-      typeof import('three/examples/jsm/loaders/GLTFLoader.js')
-    >();
+    await original<typeof import('three/examples/jsm/loaders/GLTFLoader.js')>();
   class Missing extends real.GLTFLoader {
     override loadAsync(url: string): Promise<never> {
       return Promise.reject(new Error(`404 ${url}`));
