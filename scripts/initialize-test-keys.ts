@@ -9,9 +9,8 @@ import { KeyDerivationService } from '../src/lib/messaging/key-derivation';
 import { requireApprovedTarget } from './lib/supabase-target';
 
 // #877: announce and gate the destination before this script writes anything.
-requireApprovedTarget('initialize-test-keys');
+const supabaseUrl = requireApprovedTarget('initialize-test-keys').url;
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 // Test user credentials: both seeded users share the primary password (#1246: never a literal).
