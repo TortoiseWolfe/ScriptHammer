@@ -4,6 +4,7 @@
  */
 
 import { advanceOrderAndNotify } from '../_shared/advance-order.ts';
+import { settleRefund, stripeRefund, wasRefunded } from '../_shared/refund.ts';
 import { assertSameCharge, retryable } from '../_shared/second-charge.ts';
 import { reportAdConversion } from '../_shared/ad-conversions.ts';
 import {
@@ -194,6 +195,13 @@ serve(async (req) => {
               webhookEvent.id
             );
             break;
+          case 'charge.refunded': {
+            const refund = stripeRefund(event.data.object);
+            processResult = refund
+              ? await settleRefund(supabase, refund)
+              : { handled: false, reason: 'no_payment_intent_on_refund' };
+            break;
+          }
           case 'invoice.payment_failed':
             processResult = await handleInvoicePaymentFailed(
               supabase,
@@ -286,6 +294,11 @@ async function handlePaymentIntentSucceeded(
   if (!intent) {
     console.warn(`No payment_intent found for Stripe PI: ${paymentIntent.id}`);
     return { handled: false };
+  }
+
+  // A success delivered after its refund must not mark it paid again (#1635).
+  if (await wasRefunded(supabase, 'stripe', [paymentIntent.id])) {
+    return { handled: false, reason: 'payment_refunded' };
   }
 
   // Create payment_result record
@@ -429,6 +442,14 @@ async function handlePaymentCheckout(
     if (pending) {
       return { handled: false, reason: 'pending_already_recorded' };
     }
+  }
+
+  // As in handlePaymentIntentSucceeded (#1635).
+  if (
+    session.payment_intent &&
+    (await wasRefunded(supabase, 'stripe', [session.payment_intent as string]))
+  ) {
+    return { handled: false, reason: 'payment_refunded' };
   }
 
   const { data: paymentResult, error } = await supabase

@@ -114,6 +114,17 @@ export function evaluate(f) {
     );
   }
 
+  // A PART REFUND (#1635). The books are left as they were on purpose: only a person knows
+  // whether the order still stands.
+  if (f.partialRefunds > 0) {
+    failures.push(
+      `${f.partialRefunds} part refund(s) to look at. Find them with PARTIAL_REFUND_SQL in ` +
+        `check-webhook-liveness.mjs, change the order if it should change, then mark each ` +
+        `event done: update webhook_events set processed = true, permanently_failed = false, ` +
+        `processing_error = 'seen ' || processing_error where processing_error = '<that text>'.`
+    );
+  }
+
   if (f.permanentlyFailed > 0) {
     failures.push(
       `${f.permanentlyFailed} webhook_events row(s) marked permanently_failed. ` +
@@ -150,14 +161,18 @@ export function evaluate(f) {
 const IS_SECOND_CHARGE =
   "left(coalesce(processing_error, ''), 14) = 'second_charge:'";
 
+const IS_PARTIAL_REFUND =
+  "left(coalesce(processing_error, ''), 15) = 'partial_refund:'";
+
 /**
  * The webhook_events counts the verdict reads. Exported so a test pins the prefix against
- * _shared/second-charge.ts's SECOND_CHARGE_PREFIX: the webhooks write it, this counts it. Second
- * charges are counted per CHARGE and kept OUT of the generic permanently_failed count, so one
- * fact reads as one line.
+ * _shared/second-charge.ts's SECOND_CHARGE_PREFIX and _shared/refund.ts's PARTIAL_REFUND_PREFIX:
+ * the webhooks write them, this counts them. Second charges are counted per CHARGE, and both are
+ * kept OUT of the generic permanently_failed count, so one fact reads as one line.
  */
 export const COUNTS_SQL =
-  `select count(*) filter (where permanently_failed and not ${IS_SECOND_CHARGE}) as permanently_failed, ` +
+  `select count(*) filter (where permanently_failed and not ${IS_SECOND_CHARGE} and not ${IS_PARTIAL_REFUND}) as permanently_failed, ` +
+  `count(distinct processing_error) filter (where permanently_failed and ${IS_PARTIAL_REFUND}) as partial_refunds, ` +
   `count(distinct processing_error) filter (where permanently_failed and ${IS_SECOND_CHARGE}) as second_charges, ` +
   'count(*) filter (where not processed) as unprocessed, ' +
   'max(created_at) as newest from webhook_events';
@@ -171,6 +186,13 @@ export const SECOND_CHARGE_SQL =
   'select processing_error, count(*) as events, array_agg(provider_event_id) as provider_event_ids, ' +
   'min(created_at) as first_seen from webhook_events ' +
   `where permanently_failed and ${IS_SECOND_CHARGE} ` +
+  'group by processing_error order by first_seen';
+
+/** The part refunds behind that failure, for whoever decides what each order should be (#1635). */
+export const PARTIAL_REFUND_SQL =
+  'select processing_error, array_agg(provider_event_id) as provider_event_ids, ' +
+  'min(created_at) as first_seen from webhook_events ' +
+  `where permanently_failed and ${IS_PARTIAL_REFUND} ` +
   'group by processing_error order by first_seen';
 
 /** Orders charged more than once across their retry chain (#1338). Exported so a test pins it. */
@@ -382,6 +404,7 @@ async function gather(ref, token, nowMs) {
     serverErrors,
     permanentlyFailed: Number(counts?.permanently_failed ?? 0),
     secondCharges: Number(counts?.second_charges ?? 0),
+    partialRefunds: Number(counts?.partial_refunds ?? 0),
     doubleCharged: Number(doubles?.double_charged ?? 0),
     unprocessed: Number(counts?.unprocessed ?? 0),
     newestEventAgeDays:

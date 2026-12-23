@@ -155,6 +155,11 @@ serve(async (req) => {
     if (result.status === 'succeeded') {
       return jsonResponse(req, { status: 'COMPLETED', already_captured: true });
     }
+    // REFUNDED (#1635): the money went back. Asking PayPal to capture again could write the row
+    // paid once more.
+    if (result.status === 'refunded') {
+      return jsonResponse(req, { status: 'REFUNDED', already_captured: true });
+    }
     // A PENDING CAPTURE IS NOT A FRESH ORDER (#1349). create-paypal-order writes every new,
     // uncaptured order as status 'pending' too, so status alone cannot say "captured". Only this
     // function writes verification_method 'redirect', and only after PayPal answered the capture,
