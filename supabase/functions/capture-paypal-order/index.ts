@@ -272,7 +272,8 @@ serve(async (req) => {
         verification_method: 'redirect',
         updated_at: new Date().toISOString(),
       })
-      .eq('transaction_id', orderId);
+      .eq('transaction_id', orderId)
+      .neq('status', 'refunded');
 
     // The write's result used to be discarded (#1342). PayPal HAS captured by this line; only the
     // record can fail, and the failure is now logged rather than lost.

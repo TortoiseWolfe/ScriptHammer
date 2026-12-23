@@ -360,8 +360,9 @@ async function handlePaymentCompleted(
         updated_at: new Date().toISOString(),
       })
       .eq('id', existing.id)
+      .neq('status', 'refunded')
       .select()
-      .single();
+      .maybeSingle();
 
     // Another row for this intent is already succeeded (the index allows one). Either it is this
     // same capture, recorded under its capture id by the insert below on an earlier delivery, or
@@ -385,6 +386,8 @@ async function handlePaymentCompleted(
       return { handled: false, reason: 'payment_already_recorded' };
     }
     if (updateError) throw updateError;
+    // No row updated: the refund landed between the check above and this write (#1635).
+    if (!updated) return { handled: false, reason: 'payment_refunded' };
 
     // Same transition as the Stripe path (#1151). Both PayPal exits below mean the capture
     // completed, and advance-order.ts compare-and-swaps on `status = 'pending'`, so reaching it

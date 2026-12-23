@@ -50,15 +50,21 @@ describe('edge function deploy closure (#1188)', () => {
     expect(relativeSpecifiers(src)).toEqual([]);
   });
 
-  it('stripe-webhook is EIGHT files, not the four first counted by hand', () => {
+  it('stripe-webhook is TWELVE files, not the four first counted by hand', () => {
     // Four by hand (#1188), five once a continuation-line import was found, six with the webhook
     // claim, seven with the subscription rules (#1307), and eight with the second-charge check
-    // (#1342). A deploy that uploads fewer ships an importer without its module.
+    // (#1342), twelve with the refund rules (#1635), which bring the capture-failure,
+    // payment-chain and PayPal modules with them. A deploy that uploads fewer ships an
+    // importer without its module.
     const { files, missing } = resolveClosure(read, 'stripe-webhook');
     expect(missing).toEqual([]);
     expect(files).toEqual([
       '_shared/ad-conversions.ts',
       '_shared/advance-order.ts',
+      '_shared/capture-failure.ts',
+      '_shared/payment-chain.ts',
+      '_shared/paypal.ts',
+      '_shared/refund.ts',
       '_shared/second-charge.ts',
       '_shared/subscription-events.ts',
       '_shared/webhook-claim.ts',

@@ -106,6 +106,26 @@ export async function chainAlreadyPaid(
 }
 
 /**
+ * Whether any intent in a retry chain has a REFUNDED payment (#1635). The order then reads
+ * `refunded` and stays so, so a new charge on the same chain would take money for nothing.
+ * Throws on a read error, so the caller fails closed.
+ */
+export async function chainWasRefunded(
+  supabase: any,
+  intentId: string
+): Promise<boolean> {
+  const ids = await chainIntentIds(supabase, intentId);
+  const { data: refunded, error: refundedError } = await supabase
+    .from('payment_results')
+    .select('id')
+    .in('intent_id', ids)
+    .eq('status', 'refunded')
+    .limit(1);
+  if (refundedError) throw refundedError;
+  return (refunded ?? []).length > 0;
+}
+
+/**
  * Whether any intent in a retry chain has a PayPal capture that PayPal is still holding (#1349):
  * an eCheck or a review hold. The buyer has authorized it and PayPal may complete it later, so
  * new sessions and orders for the chain are refused while one exists, with a message the buyer can
@@ -139,7 +159,11 @@ export type PaidGate =
   | {
       kind: 'refuse';
       status: 409 | 500;
-      code: 'already_paid' | 'pending_payment' | 'paid_check_failed';
+      code:
+        | 'already_paid'
+        | 'refunded'
+        | 'pending_payment'
+        | 'paid_check_failed';
       error: string;
     };
 
@@ -155,8 +179,10 @@ export async function gateOnChainPaid(
   intentId: string
 ): Promise<PaidGate> {
   let paid: boolean;
+  let refunded = false;
   try {
     paid = await chainAlreadyPaid(supabase, intentId);
+    if (!paid) refunded = await chainWasRefunded(supabase, intentId);
   } catch (err) {
     console.error(
       `payment-chain: could not check whether ${intentId} is paid`,
@@ -176,6 +202,15 @@ export async function gateOnChainPaid(
       status: 409,
       code: 'already_paid',
       error: ALREADY_PAID_MESSAGE,
+    };
+  }
+
+  if (refunded) {
+    return {
+      kind: 'refuse',
+      status: 409,
+      code: 'refunded',
+      error: 'This payment was refunded. Start a new purchase to pay again.',
     };
   }
 

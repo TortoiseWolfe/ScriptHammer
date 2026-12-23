@@ -359,8 +359,14 @@ describe('gateOnChainPaid: what each money-moving function does with the answer'
   function oneIntent({
     paid = false,
     pending = false,
+    refunded = false,
     fail = false,
-  }: { paid?: boolean; pending?: boolean; fail?: boolean } = {}) {
+  }: {
+    paid?: boolean;
+    pending?: boolean;
+    refunded?: boolean;
+    fail?: boolean;
+  } = {}) {
     const from = (table: string) => {
       const f: { eq: Record<string, unknown> } = { eq: {} };
       const chain: Record<string, unknown> = {};
@@ -389,11 +395,15 @@ describe('gateOnChainPaid: what each money-moving function does with the answer'
               ? paid
                 ? [{ id: 'pr-1' }]
                 : []
-              : statusFilter === 'pending'
-                ? pending
-                  ? [{ id: 'pr-1', status: 'pending' }]
+              : statusFilter === 'refunded'
+                ? refunded
+                  ? [{ id: 'pr-1' }]
                   : []
-                : [],
+                : statusFilter === 'pending'
+                  ? pending
+                    ? [{ id: 'pr-1', status: 'pending' }]
+                    : []
+                  : [],
           error: null,
         }).then(res);
       };
@@ -420,6 +430,25 @@ describe('gateOnChainPaid: what each money-moving function does with the answer'
     expect(ALREADY_PAID_MESSAGE).toBe(
       'This payment has already gone through, so it has not been charged again.'
     );
+  });
+
+  it('refuses a refunded purchase: the order reads refunded, so a new charge would buy nothing (#1635)', async () => {
+    expect(
+      await gateOnChainPaid(oneIntent({ refunded: true }), 'int-1')
+    ).toEqual({
+      kind: 'refuse',
+      status: 409,
+      code: 'refunded',
+      error: 'This payment was refunded. Start a new purchase to pay again.',
+    });
+  });
+
+  it('says already paid when another payment in the chain still stands (a duplicate given back)', async () => {
+    const gate = await gateOnChainPaid(
+      oneIntent({ paid: true, refunded: true }),
+      'int-1'
+    );
+    expect(gate).toMatchObject({ code: 'already_paid' });
   });
 
   it('refuses with 409 when there is a PENDING payment in the chain (#1349)', async () => {

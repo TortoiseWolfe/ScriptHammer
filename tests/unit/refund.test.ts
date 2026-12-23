@@ -304,3 +304,16 @@ describe('both webhooks use it', () => {
     );
   });
 });
+
+describe('a success write cannot undo a refund that landed first (#1635)', () => {
+  // The index.ts files run nowhere in CI, so the guard in the write itself is pinned as source.
+  it.each(['paypal-webhook', 'capture-paypal-order'])(
+    '%s skips a refunded row when it updates',
+    (fn) => {
+      const source = readFileSync(`supabase/functions/${fn}/index.ts`, 'utf8');
+      expect(source).toMatch(
+        /\.update\(\{[^}]*status: (?:'succeeded'|recordedStatus),[^}]*\}\)\s*\.eq\([^)]*\)\s*\.neq\('status', 'refunded'\)/
+      );
+    }
+  );
+});
