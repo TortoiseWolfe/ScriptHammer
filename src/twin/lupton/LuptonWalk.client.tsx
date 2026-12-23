@@ -498,7 +498,10 @@ export default function LuptonWalk() {
                 ))}
               </ul>
             </details>
-            <Link href="/chatt/" className="link inline-block py-2 text-sm">
+            <Link
+              href="/chatt/"
+              className="link inline-flex min-h-11 items-center text-sm"
+            >
               Back to the city
             </Link>
             <p className="text-xs">
