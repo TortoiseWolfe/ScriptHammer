@@ -101,6 +101,7 @@ function clearPlot(mesh: Mesh) {
   const geometry = mesh.geometry.index
     ? mesh.geometry.toNonIndexed()
     : mesh.geometry;
+  mesh.geometry = geometry;
   const triangles: Cut['w'][][] = [];
   const whose: number[] = [];
   for (let i = 0; i < geometry.getAttribute('position').count / 3; i++) {

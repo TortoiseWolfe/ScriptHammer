@@ -412,7 +412,9 @@ export default function LuptonWalk() {
       >
         <color attach="background" args={['#9fc3df']} />
         <hemisphereLight args={['#ffffff', '#b09c82', 1.6]} />
-        <directionalLight position={[3, 6, 5]} intensity={0.9} />
+        {/* With the sky light, a wall facing the street draws at about the
+          color its file states. */}
+        <directionalLight position={[2, 4, 9]} intensity={2.2} />
         <pointLight position={[5.6, 2.4, -21]} intensity={4} distance={5} />
         <pointLight position={[1, 3, -18]} intensity={9} distance={11} />
         <pointLight position={[0, 2.8, -9]} intensity={9} distance={11} />

@@ -4,8 +4,14 @@
  */
 import { render, screen } from '@testing-library/react';
 import { Box3, Group, Vector3 } from 'three';
+import type { Matrix4, Mesh, Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { BUILDING_FILE, buildBuilding, loadBuilding } from '../building';
+import {
+  BUILDING_FILE,
+  STREET_FILE,
+  buildBuilding,
+  loadBuilding,
+} from '../building';
 import LuptonWalk from '../LuptonWalk.client';
 import { BUILDING, DIMENSIONS, PARTS, STREET } from '../scene';
 import { LuptonWorld } from '../world';
@@ -74,4 +80,61 @@ describe('with the real files', () => {
     for (const part of ground)
       expect(part.max[2], part.id).toBeLessThan(BUILDING.doorZ + 0.001);
   });
+
+  it('cuts the plot out of the street ground, and nothing else', async () => {
+    const building = await loadBuilding(readModel);
+    building.group.updateMatrixWorld(true);
+    const cut = meshes(building.group.getObjectByName('ground_around_block')!);
+    const file = await readModel(STREET_FILE);
+    const whole = meshes(file.getObjectByName('ground_around_block')!);
+    const before = whole.flatMap((m, i) => flat(m, cut[i].matrixWorld));
+    const after = cut.flatMap((m) => flat(m, m.matrixWorld));
+    expect(after.flat(2).every(Number.isFinite)).toBe(true);
+
+    const { x0, x1, z0, z1 } = BUILDING.plot;
+    let inside = 0;
+    let wrong = 0;
+    for (let x = x0 - 6.137; x < x1 + 6; x += 0.9)
+      for (let z = z0 - 6.071; z < z1 + 6; z += 0.9) {
+        const plot = x > x0 && x < x1 && z > z0 && z < z1;
+        const was = covered(before, x, z);
+        if (plot && was) inside++;
+        if (covered(after, x, z) !== (plot ? false : was)) wrong++;
+      }
+    expect(inside).toBeGreaterThan(100); // there was ground to cut
+    expect(wrong).toBe(0);
+  });
 });
+
+function meshes(root: Object3D): Mesh[] {
+  const found: Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as Mesh).isMesh) found.push(o as Mesh);
+  });
+  return found;
+}
+
+/** A mesh's triangles seen from above, as corners [x, z]. */
+function flat(mesh: Mesh, at: Matrix4): number[][][] {
+  const position = mesh.geometry.getAttribute('position');
+  const index = mesh.geometry.index;
+  const count = index ? index.count : position.count;
+  const corner = (i: number) => {
+    const v = new Vector3()
+      .fromBufferAttribute(position, index ? index.getX(i) : i)
+      .applyMatrix4(at);
+    return [v.x, v.z];
+  };
+  return Array.from({ length: count / 3 }, (_, t) =>
+    [0, 1, 2].map((k) => corner(t * 3 + k))
+  );
+}
+
+function covered(triangles: number[][][], x: number, z: number): boolean {
+  return triangles.some(([a, b, c]) => {
+    const side = (p: number[], q: number[]) =>
+      (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    const s = [side(a, b), side(b, c), side(c, a)];
+    return s.every((v) => v > 1e-9) || s.every((v) => v < -1e-9);
+  });
+}
