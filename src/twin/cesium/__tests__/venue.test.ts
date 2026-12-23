@@ -225,13 +225,21 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(street.file).toBe('venue/lupton-street.glb');
     const glb = read(`public/twins/chatt/${street.file}`);
     expect(createHash('sha256').update(glb).digest('hex')).toBe(
-      '88682f6ba93437e096fff9612f895d83ec3d0334a59fe695e7203779f83d0d56'
+      '8e834b6410824fc69bc52767080593cdd704e99d114847a9a43e76b91af66c64'
     );
     const gltf = JSON.parse(
       glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')
     ) as { nodes: { name?: string }[] };
     const names = gltf.nodes.map((n) => n.name ?? '');
     expect(names).toContain('ground_road');
+    // The Solomon and the Edney come from the downtown model, once each; the
+    // street's own older copies are gone. Missing, they leave a gap; doubled,
+    // two walls fight for the same place.
+    expect(names.filter((n) => n.startsWith('building_')).sort()).toEqual([
+      'building_557103137',
+      'building_66981737',
+    ]);
+    expect(names.filter((n) => n.startsWith('neighbor_far'))).toEqual([]);
     // Nothing without a source: these wait for a measurement on site.
     expect(
       names.filter((n) =>
