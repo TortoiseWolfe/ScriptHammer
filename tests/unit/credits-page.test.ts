@@ -23,12 +23,17 @@ interface Entry {
   title: string;
   creator: string;
   url: string;
+  source?: 'authored';
+  licence?: string;
 }
 
 const parsed = JSON.parse(readFileSync(MODELS, 'utf8')) as
-  | { models: Entry[] }
+  | { models: Entry[]; retired?: Entry[] }
   | Entry[];
-const models: Entry[] = Array.isArray(parsed) ? parsed : parsed.models;
+// A switched-off import is still on disk, so it still needs its credit.
+const models: Entry[] = Array.isArray(parsed)
+  ? parsed
+  : [...parsed.models, ...(parsed.retired ?? [])];
 
 describe('model credits (#714)', () => {
   it('every shipped model can actually be credited', () => {
@@ -45,13 +50,20 @@ describe('model credits (#714)', () => {
     ).toEqual([]);
   });
 
-  it('every model URL points at 3D Warehouse', () => {
+  it('every imported model URL points at 3D Warehouse', () => {
     // A credit that links somewhere else is not a credit; it is a broken promise.
-    for (const m of models) {
+    for (const m of models.filter((e) => e.source !== 'authored')) {
       expect(m.url, `${m.slug} links off 3D Warehouse`).toMatch(
         /^https:\/\/3dwarehouse\.sketchup\.com\//
       );
     }
+  });
+
+  it('every model of ours states its licence', () => {
+    const unlicensed = models.filter(
+      (m) => m.source === 'authored' && !m.licence?.trim()
+    );
+    expect(unlicensed.map((m) => m.slug)).toEqual([]);
   });
 
   it('the page is generated from models.json, not a copied list', () => {

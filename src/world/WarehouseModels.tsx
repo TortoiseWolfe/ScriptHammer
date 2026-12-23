@@ -37,6 +37,7 @@ import type {
 } from '@/lib/manifest';
 import { applyOverrides } from '@/lib/placement';
 import { modelPosition } from './model-placement';
+import ModelBoundary from './ModelBoundary';
 import { elevationAt, minElevation } from './terrainSample';
 
 const LOD_NAMES = ['LOD0', 'LOD1', 'LOD2'] as const;
@@ -255,21 +256,24 @@ export default function WarehouseModels({
   return (
     <>
       {placed.map((entry) => (
-        // Per-model boundary: the city streams in progressively instead of
+        // Per-model boundaries: the city streams in progressively instead of
         // all-or-nothing — one slow (or hung) GLB can no longer hold every
-        // other building (and the editor's selection/gizmo) in fallback.
-        <Suspense key={entry.slug} fallback={null}>
-          <SampledBuilding
-            slug={slug}
-            entry={entry}
-            grid={grid}
-            manifest={manifest}
-            selected={selected === entry.slug}
-            onSelect={onSelect}
-            registerGroup={registerGroup}
-            registerCollider={registerCollider}
-          />
-        </Suspense>
+        // other building (and the editor's selection/gizmo) in fallback, and
+        // one that fails to load no longer takes the page down with it.
+        <ModelBoundary key={entry.slug} name={entry.slug}>
+          <Suspense fallback={null}>
+            <SampledBuilding
+              slug={slug}
+              entry={entry}
+              grid={grid}
+              manifest={manifest}
+              selected={selected === entry.slug}
+              onSelect={onSelect}
+              registerGroup={registerGroup}
+              registerCollider={registerCollider}
+            />
+          </Suspense>
+        </ModelBoundary>
       ))}
     </>
   );

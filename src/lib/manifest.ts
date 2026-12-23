@@ -393,7 +393,12 @@ export interface WarehouseModelEntry {
   file: string;
   title: string;
   creator: string;
-  warehouseId: string;
+  /** Set on models imported from 3D Warehouse; absent on our own. */
+  warehouseId?: string;
+  /** 'authored' on our own models; absent ⇒ imported from 3D Warehouse. */
+  source?: 'authored';
+  /** The licence of one of our own models. */
+  licence?: string;
   url: string;
   /** Curation grouping key (e.g. "riverfront") — drives the directory panel. */
   neighborhood?: string;
@@ -433,6 +438,9 @@ export interface WarehouseModelsInfo {
    *  z-fight. */
   hideBuildingIds?: number[];
   models: WarehouseModelEntry[];
+  /** Imported models switched off in model-source-<site>.json: never drawn,
+   *  still credited (/credits). */
+  retired?: (WarehouseModelEntry & { show: 'ours' | 'outline' })[];
 }
 
 /** Live placement adjustment from the Edit mode (localStorage-backed) —
