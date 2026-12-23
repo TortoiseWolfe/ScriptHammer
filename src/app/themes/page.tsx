@@ -1,14 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import ThemeSwitcher from '@/components/theme/ThemeSwitcher';
 import { CURATED_THEMES, THEMES, THEME_COUNT } from '@/config/themes';
 import { THEME_CONTRAST } from '@/config/theme-contrast';
-import {
-  applyTheme,
-  readStoredTheme,
-  DEFAULT_THEME,
-} from '@/utils/apply-theme';
+import { applyTheme, DEFAULT_THEME } from '@/utils/apply-theme';
+import { useActiveTheme } from '@/hooks/useActiveTheme';
 
 // 3c (#382). Counts are DERIVED — the comp says "six curated / the other 26",
 // which is 32 and was already stale when it was drawn. The curated set is ten
@@ -120,14 +116,7 @@ function ThemePlate({
 }
 
 export default function ThemesPage() {
-  const [current, setCurrent] = useState(DEFAULT_THEME);
-
-  useEffect(() => setCurrent(readStoredTheme()), []);
-
-  const choose = (theme: string) => {
-    applyTheme(theme);
-    setCurrent(theme);
-  };
+  const current = useActiveTheme(DEFAULT_THEME);
 
   return (
     <main className="bg-base-100 min-h-full">
@@ -157,7 +146,7 @@ export default function ThemesPage() {
               <ThemePlate
                 theme={theme}
                 active={current === theme}
-                onApply={choose}
+                onApply={applyTheme}
               />
             </li>
           ))}
@@ -181,7 +170,7 @@ export default function ThemesPage() {
               <li key={theme}>
                 <button
                   type="button"
-                  onClick={() => choose(theme)}
+                  onClick={() => applyTheme(theme)}
                   aria-pressed={current === theme}
                   className={`text-base-content hover:bg-base-200 focus-visible:ring-primary inline-flex min-h-11 items-center gap-2 rounded-full px-3 font-mono text-[10.5px] tracking-[.12em] uppercase focus-visible:ring-2 ${
                     current === theme ? 'sh-rail-active' : ''

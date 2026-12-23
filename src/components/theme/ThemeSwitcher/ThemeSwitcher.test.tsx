@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -8,7 +8,7 @@ import {
   HOUSE_THEME_COUNT,
   DAISYUI_THEME_COUNT,
 } from '@/config/themes';
-import { DEFAULT_THEME } from '@/utils/apply-theme';
+import { applyTheme, DEFAULT_THEME } from '@/utils/apply-theme';
 import { CONSENT_STORAGE_KEY } from '@/config/accessibility-tokens';
 
 const trackThemeChange = vi.fn();
@@ -81,6 +81,25 @@ describe('ThemeSwitcher', () => {
       expect(document.documentElement.getAttribute('data-theme')).toBe(
         DEFAULT_THEME
       )
+    );
+  });
+
+  // #1628: a light system preference was overridden with the dark default.
+  it('keeps the theme already on the page when nothing is stored', () => {
+    document.documentElement.setAttribute('data-theme', THEMES[2]);
+    render(<ThemeSwitcher />);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(THEMES[2]);
+    expect(screen.getByRole('button', { name: THEMES[2] })).toHaveClass(
+      'btn-primary'
+    );
+  });
+
+  // #1628: a pick in the header menu left this list marking the old theme.
+  it('marks a theme chosen by another control', () => {
+    render(<ThemeSwitcher />);
+    act(() => applyTheme(THEMES[5]));
+    expect(screen.getByRole('button', { name: THEMES[5] })).toHaveClass(
+      'btn-primary'
     );
   });
 
