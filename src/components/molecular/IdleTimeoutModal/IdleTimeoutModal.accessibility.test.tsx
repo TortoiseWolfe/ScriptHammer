@@ -18,6 +18,20 @@ describe('IdleTimeoutModal Accessibility', () => {
     expect(results).toHaveNoViolations();
   });
 
+  it('is a named dialog that reads the countdown with its description', () => {
+    const { getByRole } = render(
+      <IdleTimeoutModal
+        isOpen={true}
+        timeRemaining={60}
+        onContinue={vi.fn()}
+        onSignOut={vi.fn()}
+      />
+    );
+
+    const dialog = getByRole('dialog', { name: 'Session Timeout Warning' });
+    expect(dialog).toHaveAccessibleDescription(/signed out in: 1:00$/);
+  });
+
   it('should have proper ARIA labels for buttons', () => {
     const { getByRole } = render(
       <IdleTimeoutModal
@@ -34,7 +48,7 @@ describe('IdleTimeoutModal Accessibility', () => {
     expect(getByRole('button', { name: /sign out now/i })).toBeInTheDocument();
   });
 
-  it('should have timer role for countdown', () => {
+  it('has a countdown that is not announced every second', () => {
     const { getByRole } = render(
       <IdleTimeoutModal
         isOpen={true}
@@ -45,6 +59,6 @@ describe('IdleTimeoutModal Accessibility', () => {
     );
 
     const timer = getByRole('timer');
-    expect(timer).toHaveAttribute('aria-live', 'polite');
+    expect(timer).not.toHaveAttribute('aria-live');
   });
 });

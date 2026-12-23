@@ -5,6 +5,8 @@ interface UseIdleTimeoutOptions {
   warningMinutes?: number;
   onWarning?: () => void;
   onTimeout?: () => void;
+  /** While true, activity does not restart the clock; only `resetTimer` does. */
+  ignoreActivity?: boolean;
 }
 
 export function useIdleTimeout({
@@ -12,11 +14,17 @@ export function useIdleTimeout({
   warningMinutes = 1,
   onWarning,
   onTimeout,
+  ignoreActivity = false,
 }: UseIdleTimeoutOptions) {
   const [isIdle, setIsIdle] = useState(false);
   const [timeRemaining, setTimeRemaining] = useState(timeoutMinutes * 60);
   const lastActivityRef = useRef(Date.now());
   const warningShownRef = useRef(false);
+  // A ref, so toggling it does not re-register the listeners.
+  const ignoreActivityRef = useRef(ignoreActivity);
+  useEffect(() => {
+    ignoreActivityRef.current = ignoreActivity;
+  }, [ignoreActivity]);
 
   const resetTimer = useCallback(() => {
     lastActivityRef.current = Date.now();
@@ -27,9 +35,12 @@ export function useIdleTimeout({
 
   useEffect(() => {
     const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    const handleActivity = () => {
+      if (!ignoreActivityRef.current) resetTimer();
+    };
 
     events.forEach((event) => {
-      window.addEventListener(event, resetTimer);
+      window.addEventListener(event, handleActivity);
     });
 
     // Only update state when it matters: near warning threshold or timeout.
@@ -57,7 +68,7 @@ export function useIdleTimeout({
 
     return () => {
       events.forEach((event) => {
-        window.removeEventListener(event, resetTimer);
+        window.removeEventListener(event, handleActivity);
       });
       clearInterval(interval);
     };
