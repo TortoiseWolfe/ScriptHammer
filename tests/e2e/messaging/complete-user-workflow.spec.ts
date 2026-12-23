@@ -36,7 +36,7 @@ import {
 test.describe.configure({ mode: 'parallel' });
 
 /**
- * Wait for `text` to render in a thread that updates via polling (~10s), with
+ * Wait for `text` to render in a thread that updates on its own, with
  * page reloads between attempts to survive cloud read-after-write tail latency.
  * Each isolated conversation is tiny, so this converges fast.
  */

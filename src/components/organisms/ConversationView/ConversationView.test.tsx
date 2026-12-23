@@ -29,6 +29,14 @@ vi.mock('@/hooks/usePendingMessages', () => ({
   }),
 }));
 
+// The feed subscribes through the provider; here realtime never connects, so the
+// timer cadence below is the disconnected one. The hook has its own tests.
+vi.mock('@/services/messaging/providers', () => ({
+  messagingProvider: {
+    realtime: { subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })) },
+  },
+}));
+
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     auth: {
@@ -91,7 +99,7 @@ describe('ConversationView', () => {
     });
   });
 
-  it('polls getMessageHistory on a 10s interval (#57 cross-window delivery)', async () => {
+  it('reads every 10s while realtime is not connected (#57, #1253)', async () => {
     vi.useFakeTimers();
     try {
       const { messageService } = await import(

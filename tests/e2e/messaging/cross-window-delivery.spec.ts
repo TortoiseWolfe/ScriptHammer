@@ -10,19 +10,19 @@
  * mentioned in past handoff docs were progressive reverts of realtime usage
  * in favor of polling.
  *
- * The actual mechanism: ConversationView (`src/components/organisms/...`)
- * fetches via messageService.getMessageHistory() on mount, and a 10s polling
- * effect re-fetches while the tab is visible. Cross-window delivery latency
- * is bounded by the poll interval, not by realtime broadcast speed.
+ * The mechanism (#1253): ConversationView fetches via
+ * messageService.getMessageHistory() on mount, then
+ * useConversationMessageFeed re-fetches when realtime reports a change to this
+ * conversation. A timer stays behind it: every 10s while realtime is not
+ * connected, once a minute while it is.
  *
  * What this test exercises:
  *   1. viewer sends a message via the UI
  *   2. partner (already mounted on the same conversation) waits passively
- *   3. The polling effect on partner re-fetches messages within ~10s and the
- *      new message renders
+ *   3. The change event makes partner re-fetch and the new message renders
  *
  * Failure modes this test catches:
- *   - Polling effect removed or broken (partner stays stale forever)
+ *   - Change subscription and timer both broken (partner stays stale)
  *   - getMessageHistory regression (auth/RLS/decryption broken)
  *   - ConversationView doesn't re-render when messages array changes
  *
@@ -61,30 +61,30 @@ test.describe('Cross-Window Message Delivery (#57 regression)', () => {
     fixture = null;
   });
 
-  test('partner receives a message viewer sends, via the polling effect', async ({
+  test('partner receives a message viewer sends, without reloading', async ({
     browser,
   }) => {
     // Open both contexts concurrently. openAsViewer/openAsPartner each inject a
     // throwaway session, navigate to /messages?conversation=<id>, handle the
     // ReAuthModal, and wait for [data-testid="message-thread"] to mount.
-    // ConversationView's mount effect on the partner page calls loadMessages()
-    // and starts the 10s polling interval that drives this test.
+    // ConversationView on the partner page loads history and subscribes to this
+    // conversation's changes.
     const [viewer, partner] = await Promise.all([
       openAsViewer(browser, fixture!),
       openAsPartner(browser, fixture!),
     ]);
 
     try {
-      // viewer sends. The new row is INSERTed; partner's polling effect will
-      // re-fetch on its next tick (~10s) and the message will render.
+      // viewer sends. The new row is INSERTed; the change event makes partner
+      // re-fetch and the message renders.
       const testMessage = `Cross-window delivery test ${Date.now()}`;
       await fillMessageInput(viewer.page, testMessage);
       await viewer.page.getByRole('button', { name: /send/i }).click();
 
-      // Assert the message arrives on partner within 30s. Polling tick is 10s;
-      // the budget covers one missed tick + tail latency on Supabase free tier
-      // under shard load. If this fails, polling is broken or getMessageHistory
-      // regressed.
+      // Assert the message arrives on partner within 30s. The budget covers tail
+      // latency under shard load. It is shorter than the once-a-minute timer
+      // that runs while realtime is connected, so a connected subscription that
+      // delivers nothing fails here.
       await scrollThreadToBottom(partner.page);
       await expect(partner.page.getByText(testMessage)).toBeVisible({
         timeout: 30_000,
