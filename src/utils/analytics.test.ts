@@ -176,4 +176,61 @@ describe('Analytics Utilities', () => {
       expect(isAnalyticsEnabled()).toBe(false);
     });
   });
+
+  describe('after consent is withdrawn (#1604)', () => {
+    const flag = 'ga-disable-G-TEST123456';
+    const sent = () =>
+      (window.dataLayer as unknown as GtagCall[]).filter(
+        (call) => call[0] === 'event'
+      );
+
+    afterEach(() => {
+      Reflect.deleteProperty(window, flag);
+    });
+
+    async function sendOneOfEach() {
+      const analytics = await import('./analytics');
+      analytics.initializeGA();
+      analytics.trackEvent('click', 'UI');
+      analytics.trackPageView('/pricing');
+      analytics.trackError('boom');
+      analytics.trackWebVital({ name: 'LCP', value: 1, rating: 'good' });
+      return analytics;
+    }
+
+    it('sends nothing once the opt-out flag is set, though gtag remains', async () => {
+      Reflect.set(window, flag, true);
+
+      const { isAnalyticsEnabled } = await sendOneOfEach();
+
+      expect(window.gtag).toBeDefined();
+      expect(sent()).toEqual([]);
+      expect(isAnalyticsEnabled()).toBe(false);
+    });
+
+    it('sends again when consent is given back', async () => {
+      Reflect.set(window, flag, false);
+
+      await sendOneOfEach();
+
+      expect(sent().map((call) => call[1])).toEqual([
+        'click',
+        'page_view',
+        'exception',
+        'web_vitals',
+        'LCP',
+      ]);
+    });
+
+    it('removes email addresses and tokens from error text', async () => {
+      const { initializeGA, trackError } = await import('./analytics');
+      initializeGA();
+
+      trackError('no row for jane@example.org, Bearer abc.def-123');
+
+      const [, , params] = sent()[0];
+      expect(JSON.stringify(params)).not.toContain('jane@example.org');
+      expect(JSON.stringify(params)).not.toContain('abc.def-123');
+    });
+  });
 });
