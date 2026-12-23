@@ -672,9 +672,37 @@ describe('MessageService', () => {
 
       expect(cacheService.getCachedMessages).toHaveBeenCalledWith(
         CONVERSATION_ID,
-        50
+        50,
+        null
       );
       expect(result.messages[0].content).toBe('cached text');
+    });
+
+    it('reads cached history oldest first when offline (#1625)', async () => {
+      setOnline(false);
+      // The cache hands rows back oldest first.
+      cacheService.getCachedMessages.mockResolvedValue([
+        { ...messageRow, id: 'older', sequence_number: 1 },
+        { ...messageRow, id: 'newer', sequence_number: 2 },
+      ]);
+      mockMsgFrom.mockImplementation((table: string) => {
+        if (table === 'conversations') {
+          return createMockQueryBuilder(conv, null);
+        }
+        if (table === 'user_profiles') {
+          return createMockQueryBuilder([], null);
+        }
+        return createMockQueryBuilder(null, null);
+      });
+      encryptionService.decryptMessage.mockResolvedValue('cached text');
+
+      const result = await messageService.getMessageHistory(CONVERSATION_ID);
+
+      expect(result.messages.map((m: { id: string }) => m.id)).toEqual([
+        'older',
+        'newer',
+      ]);
+      expect(result.cursor).toBe(1);
     });
 
     it('returns empty when offline with no cache', async () => {
