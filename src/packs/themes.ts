@@ -1,3 +1,5 @@
+import { makeGradeUniforms } from '@/post/shaders';
+
 export interface PaletteProfile {
   label: string;
   gradeSat: number;
@@ -41,5 +43,29 @@ export function applyProfile(
     saturation: base.saturation * p.gradeSat,
     contrast: base.contrast * p.gradeContrast,
     vignette: base.vignette * p.gradeVignette,
+  };
+}
+
+/**
+ * The grade for the camera mode in use. `setGrade` only overwrites the keys it
+ * is given, so both branches name the same keys: leave one out and walk mode's
+ * value stays behind after you leave the street.
+ *
+ * Outside walk mode this is the shader's own starting values, which is what has
+ * always been on screen. The palette and time-of-day grade (`applyProfile`)
+ * never reached it; turning that on changes the miniature's look.
+ */
+export function gradeForMode(mode: string): Record<string, number> {
+  // Walk drops the miniature grade for a neutral street-level look, so brick,
+  // stone and aerial ground read as their own colours.
+  if (mode === 'walk') {
+    return { saturation: 1.02, contrast: 0.98, vignette: 0, warmth: 0 };
+  }
+  const { saturation, contrast, vignette, warmth } = makeGradeUniforms();
+  return {
+    saturation: saturation.value,
+    contrast: contrast.value,
+    vignette: vignette.value,
+    warmth: warmth.value,
   };
 }

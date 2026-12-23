@@ -62,7 +62,7 @@ import type {
   ModelColliderRegistry,
 } from '@/world/WarehouseModels';
 import { computeDay } from '@/stage/lightRig';
-import { PALETTES, applyProfile } from '@/packs/themes';
+import { PALETTES, gradeForMode } from '@/packs/themes';
 import {
   loadHouse,
   loadLocalLinks,
@@ -433,15 +433,7 @@ function SceneInner({
   }, [camera, paletteKey, mode, rig]);
 
   const d = useMemo(() => computeDay(day), [day]);
-  const grade = useMemo(() => {
-    const g = applyProfile(d.gradeBase, PALETTES[paletteKey]);
-    // Walk mode drops the moody miniature grade (heavy vignette + boosted sepia
-    // saturation/contrast) for a bright, neutral street-level look, so the aerial
-    // ground + façades read true instead of crushed dark-brown.
-    return mode === 'walk'
-      ? { saturation: 1.02, contrast: 0.98, vignette: 0 }
-      : g;
-  }, [d, paletteKey, mode]);
+  const grade = useMemo(() => gradeForMode(mode), [mode]);
   // Stable object identities: fresh literals here would re-trigger StageCore's
   // effects and rebuild the merged building geometry on every re-render (the
   // tour emits a caption every few seconds).
