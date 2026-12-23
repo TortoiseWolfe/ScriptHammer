@@ -28,7 +28,10 @@ export default function DataExportButton({
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
+  // Set here as well as in the initial value: StrictMode unmounts and mounts
+  // again, and the ref survives that with `false` in it.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };

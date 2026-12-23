@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import type { ImpactValue, Result } from 'axe-core';
-import { useA11yScan } from './useA11yScan';
+import { OVERLAY_ATTRIBUTE, useA11yScan } from './useA11yScan';
 import Icon from '@/components/atomic/Icon';
 
 export interface A11yDevOverlayProps {
@@ -163,6 +163,7 @@ export default function A11yDevOverlay({
   if (!expanded) {
     return (
       <button
+        {...{ [OVERLAY_ATTRIBUTE]: '' }}
         type="button"
         onClick={() => setExpanded(true)}
         aria-label={`Accessibility violations: ${violations.length}. Open panel.`}
@@ -179,6 +180,7 @@ export default function A11yDevOverlay({
   // Expanded panel.
   return (
     <section
+      {...{ [OVERLAY_ATTRIBUTE]: '' }}
       role="region"
       aria-label="Accessibility violations panel"
       className={`bg-base-100 border-base-300 text-base-content fixed right-4 bottom-20 z-[90] flex max-h-[70vh] w-80 flex-col rounded-lg border shadow-lg ${className}`}
