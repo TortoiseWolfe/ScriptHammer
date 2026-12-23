@@ -255,7 +255,15 @@ export default function WideCity({
   // at their true locations. Hook stays above the early return (rules of hooks).
   const wideModels = useMemo<WarehouseModelsInfo | null>(() => {
     if (!warehouseModels || !data) return null;
-    return toWideModels(warehouseModels, manifest, minElevation(data.grid));
+    return toWideModels(
+      warehouseModels,
+      createProjection(manifest.box, manifest.vectorOffsetM),
+      createProjection(
+        manifest.atlasBox ?? manifest.box,
+        manifest.vectorOffsetM
+      ),
+      minElevation(data.grid)
+    );
   }, [warehouseModels, manifest, data]);
 
   // Hide the massing box under each landmark GLB so the model IS the building
