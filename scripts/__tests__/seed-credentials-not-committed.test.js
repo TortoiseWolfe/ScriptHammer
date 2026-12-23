@@ -140,13 +140,14 @@ test('the local E2E lane generates its test-user passwords instead of copying th
   }
 });
 
-test('the migration seeds the primary user without a password literal', () => {
+test('the migration creates no account, and no seed carries a password literal', () => {
   const sql = read(
     'supabase/migrations/20251006_complete_monolithic_setup.sql'
   );
   assert.doesNotMatch(sql, CRYPT_LITERAL, 'a crypt() of a quoted literal');
-  assert.match(sql, /current_setting\('app\.test_user_password', true\)/);
-  assert.match(sql, /crypt\(seed_password, gen_salt\('bf'\)\)/);
+  // #1249: every fork applies this file to its own production database, so test
+  // accounts come from scripts/seed-test-users.ts and never from the schema.
+  assert.doesNotMatch(sql, /INSERT\s+INTO\s+auth\./i);
   assert.doesNotMatch(read('supabase/seed-test-user.sql'), CRYPT_LITERAL);
 });
 

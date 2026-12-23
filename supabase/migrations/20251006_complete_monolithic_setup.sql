@@ -27,17 +27,6 @@
 -- schema rather than the statement, which sent the search to the auth.users
 -- TRIGGER further down instead of here (#567 org migration).
 --
--- The delete is convenience for re-running against a stack that already has a
--- seeded test user. It is not required for a fresh project, so failing to
--- perform it must not stop the schema from being created.
-DO $cleanup_test_user$
-BEGIN
-  DELETE FROM auth.users WHERE email = 'test@example.com';
-EXCEPTION
-  WHEN insufficient_privilege THEN
-    RAISE NOTICE 'skipping test-user cleanup: no DELETE on auth.users (expected on Supabase Cloud)';
-END
-$cleanup_test_user$;
 
 -- Wrap everything in a transaction - all or nothing
 BEGIN;
@@ -776,7 +765,7 @@ CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
     NEW.updated_at = NOW();
@@ -788,7 +777,7 @@ $$;
 CREATE OR REPLACE FUNCTION create_user_profile()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -843,7 +832,7 @@ $$;
 CREATE OR REPLACE FUNCTION record_sign_in()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -888,7 +877,7 @@ CREATE OR REPLACE FUNCTION cleanup_old_audit_logs(
 RETURNS INT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_cutoff TIMESTAMPTZ := NOW() - INTERVAL '90 days';
@@ -943,7 +932,7 @@ CREATE OR REPLACE FUNCTION check_rate_limit(
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_record rate_limit_attempts%ROWTYPE;
@@ -1012,7 +1001,7 @@ CREATE OR REPLACE FUNCTION consume_rate_limit(
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_max    INTEGER  := 5;
@@ -1074,7 +1063,7 @@ CREATE OR REPLACE FUNCTION record_failed_attempt(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   -- A client's failure writes nothing (#1245 stage A2) — see check_rate_limit above.
@@ -1475,7 +1464,7 @@ CREATE OR REPLACE FUNCTION public.log_auth_event(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   -- Anti-forgery: a client may only log for itself or anonymously. Never allow
@@ -1704,7 +1693,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   -- Answers only about the CALLER, unless the caller is an admin or the service role (#1245).
   -- It used to answer about anyone: user ids are listable (profile search, the avatars bucket),
@@ -1849,7 +1838,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   claims        jsonb;
@@ -1967,7 +1956,7 @@ CREATE OR REPLACE FUNCTION admin_payment_stats()
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NOT is_admin() THEN
@@ -2027,7 +2016,7 @@ CREATE OR REPLACE FUNCTION admin_auth_stats()
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NOT is_admin() THEN
@@ -2095,7 +2084,7 @@ CREATE OR REPLACE FUNCTION admin_user_stats()
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NOT is_admin() THEN
@@ -2153,7 +2142,7 @@ CREATE OR REPLACE FUNCTION admin_messaging_stats()
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NOT is_admin() THEN
@@ -2228,7 +2217,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_pattern TEXT;
@@ -2309,7 +2298,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_succeeded     BIGINT;
@@ -2423,7 +2412,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_failed    BIGINT;
@@ -2513,7 +2502,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_messages       BIGINT;
@@ -2637,7 +2626,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NOT is_admin() THEN
@@ -2724,7 +2713,7 @@ RETURNS JSON
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_start TIMESTAMPTZ;
@@ -2830,7 +2819,14 @@ GRANT EXECUTE ON FUNCTION admin_overview(TIMESTAMPTZ, TIMESTAMPTZ) TO authentica
 -- already-provisioned database narrowing this GRANT changes nothing -- the wider
 -- privilege is already held, and only a REVOKE takes it back. That is the trap #565
 -- fell into and #897 documented.
+-- #1249: REVOKE-first pattern — Supabase's default ACL grants ALL to anon and authenticated,
+-- so a GRANT alone never narrows. This revoke must run before the GRANT on every
+-- database this file provisions, including ones that already ran the old line.
+REVOKE ALL ON payment_intents FROM anon, authenticated;
 GRANT SELECT ON payment_intents TO authenticated;
+-- anon keeps SELECT, which it held before the revoke above: RLS shows it no rows. Without
+-- the privilege a signed-out read is "permission denied" instead of an empty result.
+GRANT SELECT ON payment_intents TO anon;
 -- #897: the GRANT above describes the INTENT, never the effective state. Supabase's
 -- platform defaults hand `anon` and `authenticated` ALL privileges on every table in
 -- `public`, granted by the platform rather than by this file, so a narrower GRANT here
@@ -2928,7 +2924,14 @@ REVOKE ALL ON stripe_checkout_sessions FROM anon, authenticated;
 REVOKE ALL ON subscriptions FROM anon, authenticated;
 GRANT SELECT ON subscriptions TO authenticated;
 GRANT UPDATE (status, canceled_at, cancellation_reason) ON subscriptions TO authenticated;
+-- #1249: REVOKE-first pattern — Supabase's default ACL grants ALL to anon and authenticated,
+-- so a GRANT alone never narrows. This revoke must run before the GRANT on every
+-- database this file provisions, including ones that already ran the old line.
+REVOKE ALL ON payment_provider_config FROM anon, authenticated;
 GRANT SELECT ON payment_provider_config TO authenticated;
+-- anon keeps SELECT for the same reason as payment_intents above; the policy is
+-- TO authenticated, so it still reads no rows (#1039).
+GRANT SELECT ON payment_provider_config TO anon;
 -- ============================================================================
 -- user_profiles: COLUMN-SCOPED privileges 
 -- ============================================================================
@@ -3018,6 +3021,10 @@ GRANT SELECT ON auth_audit_logs TO authenticated;
 -- SELECT stays for the admin policy above, and nothing a client runs may write it.
 REVOKE ALL ON auth_audit_overflow FROM anon, authenticated;
 GRANT SELECT ON auth_audit_overflow TO authenticated;
+-- #1249: REVOKE-first pattern — Supabase's default ACL grants ALL to anon and authenticated,
+-- so a GRANT alone never narrows. This revoke must run before the GRANT on every
+-- database this file provisions, including ones that already ran the old line.
+REVOKE ALL ON products FROM anon, authenticated;
 GRANT SELECT ON products TO authenticated;
 
 -- #1073, table 7 of 10. The line below already said SELECT, and it did nothing.
@@ -3071,115 +3078,6 @@ GRANT ALL ON user_profiles TO service_role;
 GRANT ALL ON auth_audit_logs TO service_role;
 GRANT ALL ON products TO service_role;
 GRANT ALL ON orders TO service_role;
-
--- ============================================================================
--- PART 8: SEED TEST USER (Primary)
--- ============================================================================
--- Creates: test@example.com. Its password is never written in this file (#1246): it comes from
--- the database setting app.test_user_password when one is set for the session
--- (SET app.test_user_password = '...'); otherwise it is a random value nobody knows, so the
--- account exists but cannot be signed in to until its password is set on purpose.
--- Email is already confirmed (bypasses verification requirement)
--- Note: User was deleted at start of script for idempotency
---
--- Local-profile caveat: this whole block is wrapped in a DO/EXCEPTION guard.
--- On Supabase Cloud it runs exactly as before -- nothing throws, the handler
--- never fires. On a fresh local initdb it soft-skips, because at this point
--- in the boot GoTrue has not yet connected and run its ~40 numbered runtime
--- migrations. Two things are missing that this INSERT needs:
---
---   (1) auth.users.email_confirmed_at and .email_change_token_new -- the base
---       image ships the original 2016-era column names (confirmed_at,
---       email_change_token). GoTrue's migrations rename/add these later.
---   (2) auth.identities -- the whole table. Zero hits for "identities" in the
---       base image's initdb.d/. GoTrue creates it on first connect.
---
--- Unlike the storage.buckets and auth.jwt() forward-fills elsewhere in this
--- file, forward-filling here would BREAK GoTrue: its numbered migrations are
--- tracked in auth.schema_migrations and have no IF NOT EXISTS guards, so a
--- pre-existing email_confirmed_at column or identities table makes GoTrue's
--- own ADD COLUMN / CREATE TABLE crash on 42701/42P07. The DO/EXCEPTION wrap
--- is the only shape that is a no-op in both directions.
---
--- Local seeding is handled post-boot by scripts/seed-test-users.ts via the
--- admin API, after GoTrue has migrated itself. Nothing is lost.
-
-DO $seed_test_user$
-DECLARE
-  seed_password text := coalesce(
-    nullif(current_setting('app.test_user_password', true), ''),
-    gen_random_uuid()::text
-  );
-BEGIN
-  -- Create the user in auth.users with confirmed email
-  INSERT INTO auth.users (
-    id,
-    instance_id,
-    email,
-    encrypted_password,
-    email_confirmed_at,
-    created_at,
-    updated_at,
-    raw_app_meta_data,
-    raw_user_meta_data,
-    is_super_admin,
-    role,
-    aud,
-    confirmation_token,
-    recovery_token,
-    email_change_token_new,
-    email_change
-  )
-  VALUES (
-    gen_random_uuid(),
-    '00000000-0000-0000-0000-000000000000',
-    'test@example.com',
-    crypt(seed_password, gen_salt('bf')),  -- Hashed password using bcrypt
-    now(),  -- Email already confirmed
-    now(),
-    now(),
-    '{"provider":"email","providers":["email"]}',
-    '{}',
-    false,
-    'authenticated',
-    'authenticated',
-    '',
-    '',
-    '',
-    ''
-  );
-
-  -- Create identity record (required for Supabase Auth)
-  INSERT INTO auth.identities (
-    provider_id,
-    id,
-    user_id,
-    identity_data,
-    provider,
-    last_sign_in_at,
-    created_at,
-    updated_at
-  )
-  SELECT
-    id,
-    gen_random_uuid(),
-    id,
-    jsonb_build_object('sub', id::text, 'email', email),
-    'email',
-    now(),
-    now(),
-    now()
-  FROM auth.users
-  WHERE email = 'test@example.com';
-
-EXCEPTION
-  WHEN undefined_column OR undefined_table THEN
-    RAISE NOTICE
-      'Skipping test-user seed (GoTrue has not migrated auth schema yet: %). '
-      'On the local profile this is expected -- run scripts/seed-test-users.ts '
-      'after the stack is healthy.', SQLERRM;
-END
-$seed_test_user$;
 
 -- ============================================================================
 -- PART 9: USER MESSAGING SYSTEM (PRP-023)
@@ -3600,7 +3498,7 @@ COMMENT ON TABLE typing_indicators IS 'Real-time typing with auto-expire after 5
 
 -- Messaging Triggers
 CREATE OR REPLACE FUNCTION update_conversation_timestamp()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE conversations SET last_message_at = NEW.created_at WHERE id = NEW.conversation_id;
   RETURN NEW;
@@ -3613,7 +3511,7 @@ CREATE TRIGGER on_message_inserted
   FOR EACH ROW EXECUTE FUNCTION update_conversation_timestamp();
 
 CREATE OR REPLACE FUNCTION assign_sequence_number()
-RETURNS TRIGGER SECURITY DEFINER SET search_path = public LANGUAGE plpgsql AS $$
+RETURNS TRIGGER SECURITY DEFINER SET search_path = public, pg_temp LANGUAGE plpgsql AS $$
 DECLARE next_seq BIGINT;
 BEGIN
   -- #244: serialize sequence assignment PER CONVERSATION. The plain MAX+1 below
@@ -3680,7 +3578,7 @@ COMMENT ON FUNCTION assign_sequence_number() IS 'Auto-increment message sequence
 CREATE OR REPLACE FUNCTION enforce_message_update_columns()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -4086,7 +3984,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_membership
 CREATE OR REPLACE FUNCTION reassign_group_owner_on_member_removal()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -4202,7 +4100,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   -- Answers only about the caller (or for the service role), for the same reason as is_admin
   -- (#1245): with any check_user_id it was a membership oracle. Signature unchanged, so the ACL
@@ -4226,7 +4124,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   -- Answers only about the caller (or for the service role), for the same reason as is_admin
   -- (#1245): with any check_user_id it was a membership oracle. Signature unchanged, so the ACL
@@ -4264,7 +4162,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
       SELECT 1 FROM conversations c
@@ -4288,7 +4186,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT COALESCE(creator = auth.uid(), false)
     AND NOT EXISTS (
@@ -4522,7 +4420,7 @@ CREATE POLICY "No direct key deletes" ON group_keys
 CREATE OR REPLACE FUNCTION enforce_conversation_member_update()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -4619,7 +4517,7 @@ CREATE TRIGGER conversation_member_update_guard
 CREATE OR REPLACE FUNCTION enforce_conversation_member_insert()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -4674,7 +4572,7 @@ CREATE TRIGGER conversation_member_insert_guard
 CREATE OR REPLACE FUNCTION enforce_group_key_insert()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -4759,7 +4657,7 @@ CREATE TRIGGER group_key_insert_guard
 CREATE OR REPLACE FUNCTION enforce_conversation_update()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -4858,7 +4756,7 @@ CREATE OR REPLACE FUNCTION rotate_group_key(
 )
 RETURNS INTEGER
 SECURITY INVOKER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -5149,7 +5047,7 @@ COMMENT ON TABLE group_keys IS 'Encrypted symmetric group keys per member per ve
 CREATE OR REPLACE FUNCTION enforce_group_message_key_version()
 RETURNS TRIGGER
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -5218,7 +5116,7 @@ CREATE TRIGGER group_message_key_version_guard
 --   ✅ Messaging policies: 17 policies (E2E encryption, user isolation, 15-min edit window)
 --   ✅ Group chat policies: 8 policies (membership access, key distribution)
 --   ✅ Permissions: Authenticated users + service role (all tables)
---   ✅ Test user: test@example.com (primary, email confirmed)
+--   ✅ Test user: created by scripts/seed-test-users.ts (primary, email confirmed)
 --   ✅ Admin user: scripthammer (Feature 002 - welcome messages, is_admin = TRUE)
 -- ============================================================================
 
@@ -5229,7 +5127,7 @@ CREATE TRIGGER group_message_key_version_guard
 --   UPDATE auth.users SET raw_app_meta_data = raw_app_meta_data || '{"is_admin": true}'::jsonb WHERE id = '<user-uuid>';
 -- The is_admin column on user_profiles is for application-level queries only.
 --
--- Local-profile caveat, same story as PART 8: user_profiles.id has an FK to
+-- Local-profile caveat: user_profiles.id has an FK to
 -- auth.users(id). On Cloud the admin auth.users row already exists, so this
 -- INSERT is fine. On a fresh local initdb the admin row is created post-boot
 -- by scripts/seed-test-users.ts -- which then fires the on_auth_user_created
