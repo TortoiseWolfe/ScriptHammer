@@ -318,6 +318,11 @@ describe('worktree setup (#932)', () => {
     const { calls, hasEnv } = pushCheck('');
     assert.ok(hasEnv, 'the push check must create the missing .env');
     assert.match(calls, /^compose run --rm -T widgetworks pnpm lint$/m);
+    // The type check needs a generated, ignored file, so it is made first.
+    assert.match(
+      calls,
+      /detect-project\.js\ncompose run --rm -T widgetworks pnpm type-check$/m
+    );
     assert.doesNotMatch(calls, /^compose exec/m);
   });
 

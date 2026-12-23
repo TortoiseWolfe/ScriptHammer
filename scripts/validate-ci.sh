@@ -106,6 +106,9 @@ run_host_check() {
 run_check "ESLint" "pnpm lint"
 
 # 2. Type check
+# src/config/project-detected.ts is generated and ignored, so a fresh worktree or
+# clone has none and four imports of it fail (#1642). ci.yml generates it first too.
+run_check "Project detection" "node scripts/detect-project.js"
 run_check "TypeScript type check" "pnpm type-check"
 
 # 2b. Breakpoint drift. The script existed and already failed — CSS said the `sm`
