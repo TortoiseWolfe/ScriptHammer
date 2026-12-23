@@ -34,6 +34,23 @@ else
     IN_DOCKER=false
 fi
 
+if [ "$IN_DOCKER" = false ]; then
+    # A worktree made before .husky/post-checkout did this still has no .env, and
+    # Compose then refuses every command (#1642). .git is a FILE only in a worktree.
+    if [ -f .git ] && [ ! -f .env ]; then
+        ./scripts/worktree-setup.sh
+    fi
+    # Exec into this checkout's app container when it is up, else start a one-off
+    # one. A worktree usually has none running, and `exec` then failed under the
+    # check's name ("ESLint failed") without running it (#1642).
+    if docker compose ps --status running --services 2>/dev/null | grep -qx "$COMPOSE_SERVICE"; then
+        APP=(docker compose exec -T "$COMPOSE_SERVICE")
+    else
+        echo "No running $COMPOSE_SERVICE container here: each check starts a one-off one."
+        APP=(docker compose run --rm -T "$COMPOSE_SERVICE")
+    fi
+fi
+
 # NOTE: do NOT add a `rm -rf .next` here. This script used to open with one
 # (exec'd into the live dev container, so it wiped the running dev server's
 # .next and 500'd every route on every push — #293). Its stated reason,
@@ -58,8 +75,8 @@ run_check() {
             exit 1
         fi
     else
-        # Running outside Docker, use docker compose exec
-        if docker compose exec -T "$COMPOSE_SERVICE" $command; then
+        # Running outside Docker, go through Compose (see APP above)
+        if "${APP[@]}" $command; then
             echo -e "${GREEN}✅ ${name} passed${NC}"
         else
             echo -e "${RED}❌ ${name} failed${NC}"

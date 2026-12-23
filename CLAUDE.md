@@ -673,7 +673,8 @@ by switching branches or running a production build.
 
 - Create one worktree per task and branch. Do not switch the primary checkout while another
   agent may be using it.
-- **Run `./scripts/worktree-setup.sh` in the new worktree before `docker compose up`** (#932).
+- **`git worktree add` runs `./scripts/worktree-setup.sh` for you** (#1642, through
+  `.husky/post-checkout`); run it by hand after `--no-checkout` or in an older worktree (#932).
   Without it the container does not start at all: a worktree's `.git` is a FILE holding a
   `gitdir:` pointer into the parent repository, which lives outside the Compose bind mount,
   so the path does not resolve inside the container and `pnpm install` fails at husky's
@@ -693,9 +694,9 @@ by switching branches or running a production build.
   coordination.
 - Docker-first still applies to dependencies, tests, and builds. A worktree's `.git` is a
   pointer outside Compose's bind mount, however, so Git cannot commit from inside the
-  container. Commit from the host in that case. Until #672 fixes worktree hooks, Husky will
-  not run there; explicitly run and report the equivalent focused test, staged formatting or
-  lint, and gitleaks check before committing. Never use `--no-verify` to hide a failure.
+  container. Commit from the host in that case. The hooks run in a worktree (#672); the
+  pre-push checks start a one-off container when the worktree has none running (#1642).
+  Never use `--no-verify` to hide a failure.
 
 #### If a shared checkout is unavoidable
 
