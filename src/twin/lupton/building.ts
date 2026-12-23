@@ -12,6 +12,7 @@ import {
   Quaternion,
   Vector3,
   type Material,
+  type MeshStandardMaterial,
   type Object3D,
 } from 'three';
 import { BUILDING, LEVEL_BASE, STREET, type Level } from './scene';
@@ -247,6 +248,18 @@ function hingeDoor(root: Object3D, group: Group): [Object3D, Object3D] {
   return leaves;
 }
 
+/**
+ * Up close, the files' mirror-smooth glass turns the sun into a white blot that
+ * reads as a fault. Spread the shine; the files themselves are not changed.
+ */
+function soften(root: Object3D) {
+  root.traverse((o) => {
+    const material = (o as Mesh).material as MeshStandardMaterial | undefined;
+    if (material?.isMeshStandardMaterial)
+      material.roughness = Math.max(material.roughness, 0.4);
+  });
+}
+
 /** Stand the two models up for the walk. Throws if this is not the building. */
 export function buildBuilding(model: Object3D, street?: Object3D): Building {
   if (!model?.getObjectByName(FACADE))
@@ -256,10 +269,12 @@ export function buildBuilding(model: Object3D, street?: Object3D): Building {
   group.add(placed);
   group.updateMatrixWorld(true);
   const leaves = hingeDoor(placed, group);
+  soften(group);
   if (street) {
     const around = place(street);
     group.add(around);
     group.updateMatrixWorld(true);
+    soften(around);
     around.getObjectByName(GROUND)?.traverse((o) => {
       if ((o as Mesh).isMesh) clearPlot(o as Mesh);
     });

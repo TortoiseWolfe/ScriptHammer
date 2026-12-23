@@ -3,7 +3,13 @@
  * the 3D scan of the room shows; no pixel of any picture is used.
  */
 
-export type Surface = 'brick' | 'redbrick' | 'planks' | 'ceiling' | 'post';
+export type Surface =
+  | 'brick'
+  | 'redbrick'
+  | 'planks'
+  | 'ceiling'
+  | 'post'
+  | 'plaster';
 
 /** How many metres one painted square covers. */
 export const TILE = 2;
@@ -124,18 +130,34 @@ function ceiling(ctx: CanvasRenderingContext2D) {
   }
 }
 
-/** A round timber post with its old white paint peeling off. */
+/** A round timber post under old pale paint, worn a little. */
 function post(ctx: CanvasRenderingContext2D) {
   const random = sequence(31);
-  ctx.fillStyle = '#c9bfa9';
+  ctx.fillStyle = '#ddd3bc';
   ctx.fillRect(0, 0, SIZE, SIZE);
-  for (let i = 0; i < 1500; i++) {
-    ctx.fillStyle = pick(random, ['#8a7358', '#e4ddcc', '#a89272', '#6d5944']);
+  for (let i = 0; i < 700; i++) {
+    ctx.fillStyle = pick(random, ['#d3c7ad', '#e4dcc8', '#cdbfa3', '#d8cdb5']);
     ctx.fillRect(
       random() * SIZE,
       random() * SIZE,
-      2 + random() * 5,
-      10 + random() * 60
+      1 + random() * 3,
+      8 + random() * 50
+    );
+  }
+}
+
+/** Painted plaster: near white, so the wall keeps its own colour. */
+function plaster(ctx: CanvasRenderingContext2D) {
+  const random = sequence(47);
+  ctx.fillStyle = '#f6f6f6';
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = pick(random, ['#eeeeee', '#fbfbfb', '#f1f1f1', '#e9e9e9']);
+    ctx.fillRect(
+      random() * SIZE,
+      random() * SIZE,
+      2 + random() * 9,
+      2 + random() * 9
     );
   }
 }
@@ -158,6 +180,7 @@ const PAINTERS: Record<Surface, (ctx: CanvasRenderingContext2D) => void> = {
   planks,
   ceiling,
   post,
+  plaster,
 };
 
 /** Null where there is no canvas to draw on (the headless tests). */

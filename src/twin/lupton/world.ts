@@ -90,7 +90,8 @@ function partMesh(part: Part, surfaces: Map<string, CanvasTexture>): Mesh {
     }
   }
   const look = {
-    color: map ? '#ffffff' : part.color,
+    // Plaster is a near-white grain over the wall's own colour.
+    color: map && part.texture !== 'plaster' ? '#ffffff' : part.color,
     map: map ?? null,
     transparent: part.opacity !== undefined,
     opacity: part.opacity ?? 1,

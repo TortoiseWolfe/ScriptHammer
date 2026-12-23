@@ -277,27 +277,46 @@ const DECOR: Extra = { solid: false };
 function lift(box: Box, ceiling: number, z: Span, wallColor: string) {
   const x: Span = [LIFT_X, CAR_NEAR];
   const h = d.liftDoorHeight.value;
+  const paint: Extra = { texture: 'plaster' };
+  // The piece over the door laps into both sides, so no seam shows light.
+  const lap = 0.005;
   box(
     'liftwall-near',
     x,
     [0, ceiling],
     [LIFT_Z + LIFT_DOOR_HALF, z[1]],
-    wallColor
+    wallColor,
+    paint
   );
   box(
     'liftwall-far',
     x,
     [0, ceiling],
     [z[0], LIFT_Z - LIFT_DOOR_HALF],
-    wallColor
+    wallColor,
+    paint
   );
   box(
     'liftwall-top',
     x,
     [h, ceiling],
-    [LIFT_Z - LIFT_DOOR_HALF, LIFT_Z + LIFT_DOOR_HALF],
-    wallColor
+    [LIFT_Z - LIFT_DOOR_HALF - lap, LIFT_Z + LIFT_DOOR_HALF + lap],
+    wallColor,
+    paint
   );
+  // Skirting, as along the room's cream walls.
+  for (const [end, from, to] of [
+    ['near', LIFT_Z + LIFT_DOOR_HALF, z[1]],
+    ['far', z[0], LIFT_Z - LIFT_DOOR_HALF],
+  ] as const)
+    box(
+      `skirting-lift-${end}`,
+      [LIFT_X - 0.02, LIFT_X],
+      [0, 0.1],
+      [from, to],
+      FRAME,
+      { ...DECOR, basis: CARRIED }
+    );
   // Beside the door, on the hallway side of the shaft.
   box(
     'call-panel',
@@ -494,14 +513,16 @@ function groundFloor(): Part[] {
     [north, -STAIR],
     [0, ceiling],
     [INNER_Z - 0.2, INNER_Z],
-    wall
+    wall,
+    { texture: 'plaster' }
   );
   box(
     'lobby-front-r',
     [STAIR, LIFT_X],
     [0, ceiling],
     [INNER_Z - 0.2, INNER_Z],
-    wall
+    wall,
+    { texture: 'plaster' }
   );
   // No picture shows what the lobby is made of: the room's own boards and
   // timber ceiling are carried down to it.
@@ -518,8 +539,22 @@ function groundFloor(): Part[] {
     '#6f5b48',
     { ...DECOR, ...carried, texture: 'ceiling' }
   );
-  box('lobby-north', [north - 0.2, north], [0, ceiling], lobbyZ, wall);
-  box('lobby-end', [north, LIFT_X], [0, ceiling], [BACK - 0.2, BACK], wall);
+  box('lobby-north', [north - 0.2, north], [0, ceiling], lobbyZ, wall, {
+    texture: 'plaster',
+  });
+  box('lobby-end', [north, LIFT_X], [0, ceiling], [BACK - 0.2, BACK], wall, {
+    texture: 'plaster',
+  });
+  const trim: Extra = { ...DECOR, ...carried };
+  box('skirting-north', [north, north + 0.02], [0, 0.1], lobbyZ, FRAME, trim);
+  box(
+    'skirting-end',
+    [north, LIFT_X],
+    [0, 0.1],
+    [BACK, BACK + 0.02],
+    FRAME,
+    trim
+  );
   box(
     'back-glass',
     [-0.9, 0.9],
@@ -1179,7 +1214,7 @@ function thirdFloor(): Part[] {
   const scanned: Extra = { basis: SCAN };
   const plaster: Extra = { basis: SCAN };
   // No picture shows the hallway, so it is bare: floor, walls and a ceiling.
-  const unseen: Extra = { basis: NO_HALL };
+  const unseen: Extra = { basis: NO_HALL, texture: 'plaster' };
   const carried: Extra = { basis: CARRIED };
   const doorFrom = d.suiteDoorZ.value - d.suiteDoorWidth.value / 2;
   const doorTo = d.suiteDoorZ.value + d.suiteDoorWidth.value / 2;
@@ -1232,6 +1267,14 @@ function thirdFloor(): Part[] {
     unseen
   );
   lift(box, ceiling, hall, cream);
+  const trim: Extra = { ...DECOR, ...carried };
+  for (const [id, x, z] of [
+    ['end', [HALL_WEST, LIFT_X], [BACK, BACK + 0.02]],
+    ['west', [HALL_WEST, HALL_WEST + 0.02], [BACK, LEG_BACK - 0.2]],
+    ['back', [inner[1], HALL_WEST], [LEG_BACK, LEG_BACK + 0.02]],
+    ['front', [inner[1], LIFT_X], [vestibule - 0.02, vestibule]],
+  ] as [string, Span, Span][])
+    box(`skirting-hall-${id}`, x, [0, 0.1], z, FRAME, trim);
 
   // The room is L-shaped: the classroom across the front, and a lounge leg
   // running back along the north side.
