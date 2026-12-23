@@ -225,7 +225,7 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(street.file).toBe('venue/lupton-street.glb');
     const glb = read(`public/twins/chatt/${street.file}`);
     expect(createHash('sha256').update(glb).digest('hex')).toBe(
-      'a54f354f6c71919f0ddfebfc1c1817e662e0c7bedd0f47842f8f31e647f89705'
+      '88682f6ba93437e096fff9612f895d83ec3d0334a59fe695e7203779f83d0d56'
     );
     const gltf = JSON.parse(
       glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')
