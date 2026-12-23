@@ -45,14 +45,16 @@ const NO_HALL = 'no picture shows the hallway: bare walls';
 const SIDE_WINDOW =
   'the scan shows windows on this wall; where along it is a guess';
 const NO_SOURCE = 'no source: a plausible size';
+const MODEL = 'read off the building model file the atlas uses';
 
 export const DIMENSIONS = {
-  buildingWidth: measured(14.85, LIDAR),
-  buildingDepth: measured(51.6, LIDAR),
+  buildingWidth: measured(14.99, MODEL),
+  buildingDepth: measured(51.6, MODEL),
   insideWidth: guessed(13.03, PLAN),
   wallThickness: guessed(0.3, NO_SOURCE),
-  frontDoorWidth: guessed(2.36, 'one photograph; a second one is 0.65 m off'),
-  frontDoorHeight: guessed(3.0, NO_SOURCE),
+  frontDoorWidth: measured(1.92, MODEL),
+  frontDoorHeight: measured(2.55, MODEL),
+  frontDoorSetBack: measured(1.01, MODEL),
   entryWidth: guessed(3.0, PLAN),
   entryDepth: guessed(2.06, PLAN),
   streetBelowFirstFloor: guessed(2.1, 'about 12 steps of 0.175 m'),
@@ -83,12 +85,31 @@ export const DIMENSIONS = {
   windowHeight: measured(2.43, PHOTOS),
 } satisfies Record<string, Dimension>;
 
-/** Third-floor front windows as [left, right] in x, from the photograph. */
+/** Third-floor front windows as [left, right] in x, as the model has them. */
 export const FRONT_WINDOWS: ReadonlyArray<readonly [number, number]> = [
-  [1.725, 4.175],
-  [6.196, 8.633],
-  [10.625, 13.109],
-].map(([a, b]) => [a - 14.85 / 2, b - 14.85 / 2] as const);
+  [-5.75, -3.3],
+  [-1.28, 1.15],
+  [3.15, 5.63],
+];
+
+/**
+ * What the walk takes from the real building model: its front door, in metres
+ * from the middle of the door at the sidewalk, and its third-floor windows.
+ */
+export const BUILDING = {
+  doorZ: -1.01,
+  doorHalf: 0.96,
+  leafTop: 2.48,
+  /** The door's one pane, which also fills the light above the leaves. */
+  glass: { z: -1.04, from: 0.04, to: 5.09, slack: 0.1 },
+  /** Half the width of the recess the door is set back in. */
+  recessHalf: 1.07,
+  /** The stone floor of that recess, above the sidewalk. */
+  recessFloor: 0.04,
+  thirdWindows: { from: 11.0, to: 13.43 },
+  /** The building's own plot, where the street's ground is cut away. */
+  plot: { x0: -7.45, x1: 7.35, z0: -51.6, z1: 0 },
+} as const;
 
 /**
  * Third-floor side windows, as distances along z, read from the scan. North is
@@ -144,6 +165,8 @@ export interface Door {
   glass: boolean;
   /** A push bar across each leaf. */
   bar?: boolean;
+  /** The building model draws it: two hinged leaves, not two sliding ones. */
+  model?: boolean;
   guess: boolean;
   basis: string;
 }
@@ -152,18 +175,33 @@ const d = DIMENSIONS;
 const HALF = d.buildingWidth.value / 2;
 const IN = d.insideWidth.value / 2;
 const T = d.wallThickness.value;
-const DOOR_HALF = d.frontDoorWidth.value / 2;
+const DOOR_HALF = BUILDING.doorHalf;
+const DOOR_Z = BUILDING.doorZ;
+/** Where the model's third-floor front windows are set, behind its face. */
+const REVEAL = 0.28;
 
 /** The pavement, below the first floor. */
 export const STREET = -d.streetBelowFirstFloor.value;
 const ENTRY = d.entryWidth.value / 2;
-const ENTRY_BACK = -T - d.entryDepth.value;
+const ENTRY_BACK = DOOR_Z - d.entryDepth.value;
 const STAIR = d.stairWidth.value / 2;
 const STEPS = d.stairSteps.value;
 const TREAD = d.stairTread.value;
 const RISE = d.streetBelowFirstFloor.value / STEPS;
 const STAIR_TOP = ENTRY_BACK - (STEPS - 1) * TREAD;
-const INNER_Z = STAIR_TOP - 0.26;
+export const INNER_Z = STAIR_TOP - 0.26;
+
+/**
+ * How high each floor stands above the first. The third floor comes from the
+ * model: its front windows there begin at 11.0 m above the sidewalk.
+ */
+export const LEVEL_BASE: Record<Level, number> = {
+  1: 0,
+  3:
+    BUILDING.thirdWindows.from -
+    d.windowSill.value -
+    d.streetBelowFirstFloor.value,
+};
 
 const LIFT_X = d.liftDoorX.value;
 const LIFT_Z = -d.liftFromFront.value;
@@ -181,7 +219,7 @@ const LEG_BACK = -d.loungeReach.value;
 const BACK = -d.lobbyBack.value;
 
 /** Where the walker starts: on the pavement, facing the front door. */
-export const SPAWN: Vec3 = [0, STREET, 3.8];
+export const SPAWN: Vec3 = [0, STREET, 7];
 
 export function insideLiftCar(x: number, z: number): boolean {
   return x > CAR_NEAR + 0.15 && x < CAR_FAR && Math.abs(z - LIFT_Z) < CAR_HALF;
@@ -292,71 +330,57 @@ function lift(box: Box, ceiling: number, z: Span, wallColor: string) {
 function groundFloor(): Part[] {
   const { parts, box } = build(1);
   const ceiling = d.lobbyCeiling.value;
-  const doorTop = STREET + d.frontDoorHeight.value;
-  const stone = '#b9a88f';
   const wall = '#cbbd9f';
-  const dark = '#3d3a37';
-  const front: Span = [-T, 0];
-  const photo = { guess: false, basis: LIDAR };
   const north = d.lobbyNorthSide.value;
 
-  box('pavement', [-HALF, HALF], [STREET - 0.2, STREET], [-T, 5], '#77736c');
-  box('edge-front', [-HALF, HALF], [STREET, STREET + 2], [5, 5.2], stone, {
-    hidden: true,
-  });
-  box('edge-left', [-HALF - 0.2, -HALF], [STREET, STREET + 2], [0, 5], stone, {
-    hidden: true,
-  });
-  box('edge-right', [HALF, HALF + 0.2], [STREET, STREET + 2], [0, 5], stone, {
-    hidden: true,
-  });
-
-  box('front-l', [-HALF, -DOOR_HALF], [STREET, ceiling], front, stone, photo);
-  box('front-r', [DOOR_HALF, HALF], [STREET, ceiling], front, stone, photo);
+  // Outside is the real building and street (building.ts). These boxes only
+  // stop the walker there; none of them is drawn.
+  const stop: Extra = { hidden: true, guess: false, basis: MODEL };
+  const none = '#000000';
+  const out = BUILDING.recessHalf;
   box(
-    'front-over-door',
-    [-DOOR_HALF, DOOR_HALF],
-    [doorTop, ceiling],
-    front,
-    stone
+    'pavement',
+    [-HALF, HALF],
+    [STREET - 0.2, STREET],
+    [DOOR_Z - 0.1, 9],
+    none,
+    stop
   );
-  for (const [i, x] of [
-    [-6.6, -2.1],
-    [2.1, 6.6],
-  ].entries()) {
+  box('edge-front', [-HALF, HALF], [STREET, STREET + 2], [9, 9.2], none, {
+    hidden: true,
+  });
+  box('edge-left', [-HALF - 0.2, -HALF], [STREET, STREET + 2], [0, 9], none, {
+    hidden: true,
+  });
+  box('edge-right', [HALF, HALF + 0.2], [STREET, STREET + 2], [0, 9], none, {
+    hidden: true,
+  });
+  box('front-l', [-HALF, -out], [STREET, ceiling], [DOOR_Z - 0.1, 0], none, stop);
+  box('front-r', [out, HALF], [STREET, ceiling], [DOOR_Z - 0.1, 0], none, stop);
+
+  // Inside the door from here on. Entry, just behind it.
+  const behind = DOOR_Z - 0.06;
+  const entryZ: Span = [ENTRY_BACK, behind];
+  for (const [side, sign] of [
+    ['l', -1],
+    ['r', 1],
+  ] as const) {
+    const at: Span = sign < 0 ? [-ENTRY, -DOOR_HALF] : [DOOR_HALF, ENTRY];
     box(
-      `shopfront-${i}`,
-      x as Span,
-      [STREET + 0.6, STREET + 3.4],
-      [0, 0.04],
-      '#2f4750',
-      DECOR
+      `door-wall-${side}`,
+      at,
+      [STREET, ceiling],
+      [DOOR_Z - 0.2, behind],
+      wall
     );
   }
-  // The storeys above, only so the door reads as part of a tall building.
-  box('upper', [-HALF, HALF], [ceiling, 24.6 + STREET], front, stone, {
-    ...DECOR,
-    ...photo,
-  });
-  [5.9, 10.29, 14.14, 17.99, 21.59].forEach((sill, row) => {
-    FRONT_WINDOWS.forEach(([a, b], col) => {
-      box(
-        `upper-window-${row}-${col}`,
-        [a, b],
-        [sill + STREET, sill + STREET + d.windowHeight.value],
-        [0, 0.05],
-        '#35505c',
-        {
-          ...DECOR,
-          guess: row === 0,
-          basis: row === 0 ? 'second-floor height assumed' : PHOTOS,
-        }
-      );
-    });
-  });
-
-  // Entry, just inside the street door.
-  const entryZ: Span = [ENTRY_BACK, -T];
+  box(
+    'door-wall-over',
+    [-DOOR_HALF, DOOR_HALF],
+    [STREET + BUILDING.glass.to, ceiling],
+    [DOOR_Z - 0.2, behind],
+    wall
+  );
   box(
     'entry-floor',
     [-ENTRY, ENTRY],
@@ -431,7 +455,7 @@ function groundFloor(): Part[] {
     'stair-ceiling',
     [-ENTRY, ENTRY],
     [ceiling, ceiling + 0.2],
-    [INNER_Z, -T],
+    [INNER_Z, behind],
     '#e6e0d2',
     DECOR
   );
@@ -728,7 +752,7 @@ const FRAME = '#e9e6dd';
 
 /** The front wall's three pairs of tall windows, and what is outside them. */
 function frontWall(box: Box, sill: number, head: number, ceiling: number) {
-  const front: Span = [-T, 0];
+  const front: Span = [-T, REVEAL - T];
   const windows: Extra = { guess: false, basis: PHOTOS, texture: 'brick' };
   const trim: Extra = { ...DECOR, basis: SCAN };
   box('front-below', [-HALF, HALF], [0, sill], front, BRICK, windows);
@@ -1282,6 +1306,19 @@ function thirdFloor(): Part[] {
   return parts;
 }
 
+/** The walk's lens: a natural one, 60 degrees from side to side. */
+export const LENS_ACROSS = 60;
+
+/**
+ * The vertical field of view, in degrees, that gives `LENS_ACROSS` on a screen
+ * of this shape. A tall phone screen is held to 65 so it does not bend.
+ */
+export function verticalFov(aspect: number): number {
+  const across = (LENS_ACROSS * Math.PI) / 360;
+  const degrees = (Math.atan(Math.tan(across) / aspect) * 360) / Math.PI;
+  return Math.min(65, Math.max(30, degrees));
+}
+
 export const PARTS: Record<Level, Part[]> = {
   1: groundFloor(),
   3: thirdFloor(),
@@ -1321,12 +1358,13 @@ export const DOORS: Record<Level, Door[]> = {
       level: 1,
       x: 0,
       y: STREET,
-      z: -T / 2,
+      z: DOOR_Z,
       width: d.frontDoorWidth.value,
       height: d.frontDoorHeight.value,
       openWithin: 2.6,
-      color: '#4b5b63',
-      glass: true,
+      color: '#000000',
+      model: true,
+      basis: "the leaves are the building model's own; that they swing out is a guess",
     }),
     door({
       id: 'inner',

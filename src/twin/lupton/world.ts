@@ -1,6 +1,7 @@
 /**
- * The loaded floor: the meshes, the walker's collision world and the sliding
- * doors. One floor exists at a time; `load` throws the old one away.
+ * The loaded floor: the meshes, the walker's collision world and the doors.
+ * One floor exists at a time; `load` throws the old one away. The building
+ * around it is the real model (building.ts), and stays.
  *
  * The walker is the twin's own `EmbodiedController`; nothing here moves a body.
  */
@@ -17,10 +18,12 @@ import {
   MeshLambertMaterial,
   PlaneGeometry,
   RepeatWrapping,
+  SphereGeometry,
   SRGBColorSpace,
   type Object3D,
 } from 'three';
 import { EmbodiedController } from '@/lib/cod';
+import type { Building } from './building';
 import { liftDoorOpenness, type Ride } from './ride';
 import { paint, TILE } from './surfaces';
 import {
@@ -37,7 +40,7 @@ import {
 
 interface LiveDoor {
   door: Door;
-  leaves: [Mesh, Mesh];
+  leaves: [Object3D, Object3D];
   blocker: Mesh;
   /** Collider ids while the door is shut, null while it is open. */
   ids: number[] | null;
@@ -140,7 +143,6 @@ function signs(level: Level): Mesh[] {
   const made =
     level === 1
       ? [
-          sign('1010', [0, STREET + 3.4, 0.08], 1.8),
           sign('ELEVATOR', [4.49, 2.75, -21], 1.4, west),
           sign('1', [4.49, 1.9, -19.4], 0.9, west),
         ]
@@ -151,6 +153,31 @@ function signs(level: Level): Mesh[] {
           ]),
         ];
   return made.filter((m): m is Mesh => m !== null);
+}
+
+/** A plain 1.75 m person, feet at the origin: for judging sizes, not scenery. */
+export function figure(): Group {
+  const person = new Group();
+  person.name = 'figure-1.75m';
+  const add = (
+    geometry: BoxGeometry | CylinderGeometry | SphereGeometry,
+    x: number,
+    y: number
+  ) => {
+    const mesh = new Mesh(
+      geometry,
+      new MeshLambertMaterial({ color: '#2d3142' })
+    );
+    mesh.position.set(x, y, 0);
+    person.add(mesh);
+  };
+  for (const x of [-0.1, 0.1])
+    add(new CylinderGeometry(0.08, 0.06, 0.86, 12), x, 0.43);
+  add(new CylinderGeometry(0.22, 0.17, 0.64, 16), 0, 1.18);
+  for (const x of [-0.27, 0.27])
+    add(new CylinderGeometry(0.05, 0.04, 0.66, 10), x, 1.14);
+  add(new SphereGeometry(0.125, 16, 12), 0, 1.625);
+  return person;
 }
 
 function disposeTree(root: Object3D) {
@@ -170,7 +197,13 @@ export class LuptonWorld {
   controller!: EmbodiedController;
   private doors: LiveDoor[] = [];
 
-  constructor(level: Level = 1, at: Vec3 = SPAWN) {
+  constructor(
+    readonly building: Building,
+    level: Level = 1,
+    at: Vec3 = SPAWN
+  ) {
+    if (!building)
+      throw new Error('The walk needs the Lupton building model to start');
     this.load(level, at);
   }
 
@@ -178,6 +211,8 @@ export class LuptonWorld {
   load(level: Level, at: Vec3): void {
     this.unload();
     this.level = level;
+    this.building.show(level);
+    this.group.add(this.building.group);
 
     const solids: { mesh: Mesh; surface: string }[] = [];
     const edge = new LineBasicMaterial({
@@ -215,7 +250,7 @@ export class LuptonWorld {
   }
 
   private hang(door: Door): LiveDoor {
-    const slab = (run: number, thick: number) =>
+    const slab = (run: number, thick: number): BoxGeometry =>
       door.across === 'x'
         ? new BoxGeometry(run, door.height, thick)
         : new BoxGeometry(thick, door.height, run);
@@ -249,7 +284,7 @@ export class LuptonWorld {
     blocker.position.set(door.x, door.y + door.height / 2, door.z);
     const live: LiveDoor = {
       door,
-      leaves: [leaf(), leaf()],
+      leaves: door.model ? this.building.leaves : [leaf(), leaf()],
       blocker,
       ids: this.controller.addCollider(blocker, 'concrete'),
       open: 0,
@@ -259,9 +294,14 @@ export class LuptonWorld {
   }
 
   private placeLeaves({ door, leaves, open }: LiveDoor) {
-    const { x, y, z, width, height, across } = door;
+    const { x, y, z, width, height, across, model } = door;
     leaves.forEach((leaf, i) => {
       const side = i === 0 ? -1 : 1;
+      // The model's leaves hang on hinges and swing out to the street.
+      if (model) {
+        leaf.rotation.y = (side * open * Math.PI) / 2;
+        return;
+      }
       const slide = side * (width / 4 + (open * width) / 2);
       leaf.position.set(
         across === 'x' ? x + slide : x,
@@ -310,6 +350,7 @@ export class LuptonWorld {
   private unload() {
     if (!this.controller) return;
     this.controller.dispose();
+    this.group.remove(this.building.group);
     disposeTree(this.group);
     for (const live of this.doors) disposeTree(live.blocker);
     this.group.clear();
@@ -318,5 +359,6 @@ export class LuptonWorld {
 
   dispose(): void {
     this.unload();
+    disposeTree(this.building.group);
   }
 }

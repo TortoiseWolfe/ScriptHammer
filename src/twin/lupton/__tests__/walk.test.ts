@@ -2,21 +2,34 @@
  * The route, walked headless with the real controller: front door, lobby, lift,
  * ride, third-floor hallway, meeting room.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadBuilding, type Building } from '../building';
 import { idleRide, pressFloor, stepRide, type Ride } from '../ride';
 import {
+  BUILDING,
   DIMENSIONS,
   DOORS,
   insideLiftCar,
+  LEVEL_BASE,
   listGuesses,
   PARTS,
   STREET,
+  type Level,
+  type Vec3,
 } from '../scene';
 import { LuptonWorld } from '../world';
+import { readModel } from './models';
 
 const DT = 1 / 60;
 const AHEAD = 0; // facing -z
 const BACK = Math.PI; // facing +z
+
+let building: Building;
+beforeAll(async () => {
+  building = await loadBuilding(readModel);
+});
+const open = (level?: Level, at?: Vec3) =>
+  new LuptonWorld(building, level, at);
 
 /** Walk for `seconds` facing `yaw`, with the doors working as they do live. */
 function walk(
@@ -92,7 +105,7 @@ describe('the scene data', () => {
 
 describe('walking the route', () => {
   it('walks from the pavement up the stair, into the lift and to the room', () => {
-    const world = new LuptonWorld();
+    const world = open();
     expect(world.controller.position.y).toBeCloseTo(STREET, 1);
     const top = walkTo(world, 0, -6.5);
     expect(top.y).toBeCloseTo(0, 1);
@@ -115,20 +128,20 @@ describe('walking the route', () => {
   });
 
   it('walks back down the stair to the pavement', () => {
-    const world = new LuptonWorld(1, [0, 0, -6.5]);
+    const world = open(1, [0, 0, -6.5]);
     const p = walkTo(world, 0, 2);
     expect(p.y).toBeCloseTo(STREET, 1);
     world.dispose();
   });
 
   it('cannot walk through the wall beside the front door', () => {
-    const world = new LuptonWorld(1, [-4, STREET, 3]);
+    const world = open(1, [-4, STREET, 3]);
     expect(walk(world, AHEAD, 4).z).toBeGreaterThan(0);
     world.dispose();
   });
 
   it('is held by a shut door', () => {
-    const world = new LuptonWorld(1, [0, STREET, 1]);
+    const world = open(1, [0, STREET, 1]);
     for (let t = 0; t < 2; t += DT) {
       // No update(): the door is never told anyone is near.
       world.controller.setInput({
@@ -143,23 +156,43 @@ describe('walking the route', () => {
       });
       world.controller.step(DT);
     }
-    expect(world.controller.position.z).toBeGreaterThan(0);
+    expect(world.controller.position.z).toBeGreaterThan(BUILDING.doorZ);
+    world.dispose();
+  });
+
+  it("swings the model's own front door out to the street", () => {
+    const world = open(1, [0, STREET, 0.5]);
+    const [left, right] = building.leaves;
+    expect(left.rotation.y).toBeCloseTo(0);
+    walk(world, AHEAD, 1, idleRide(1), 0);
+    expect(left.rotation.y).toBeCloseTo(-Math.PI / 2);
+    expect(right.rotation.y).toBeCloseTo(Math.PI / 2);
+    world.dispose();
+  });
+
+  it('lifts the model so the third floor meets its windows', () => {
+    const world = open(3, [0, 0, -7.6]);
+    expect(building.group.position.y).toBeCloseTo(-LEVEL_BASE[3]);
+    const sill = BUILDING.thirdWindows.from + STREET - LEVEL_BASE[3];
+    expect(sill).toBeCloseTo(DIMENSIONS.windowSill.value);
+    world.load(1, [0, 0, -7.6]);
+    expect(building.group.position.y).toBeCloseTo(0);
     world.dispose();
   });
 
   it('holds the walker in the car while the doors are shut', () => {
-    const world = new LuptonWorld(1, [5.6, 0, -21]);
+    const world = open(1, [5.6, 0, -21]);
     const riding: Ride = { phase: 'moving', level: 1, target: 3, t: 0 };
     expect(walk(world, Math.PI / 2, 2, riding).x).toBeGreaterThan(4.7);
     world.dispose();
   });
 
   it('keeps the walker inside the hallway, and the table solid', () => {
-    const hall = new LuptonWorld(3, [3.75, 0, -16]);
+    const hall = open(3, [3.75, 0, -16]);
     expect(walk(hall, Math.PI / 2, 3).x).toBeGreaterThan(3);
     expect(walk(hall, -Math.PI / 2, 3).x).toBeLessThan(4.5);
     hall.dispose();
-    const room = new LuptonWorld(3, [0, 0, -7.6]);
+    const room = open(3, [0, 0, -7.6]);
     // The chairs behind the back row hold.
     expect(walk(room, BACK, 3).z).toBeLessThan(-7.3);
     expect(room.controller.position.y).toBeCloseTo(0, 1);
@@ -167,14 +200,14 @@ describe('walking the route', () => {
   });
 
   it('walks down the lounge leg, and not into the inside of the L', () => {
-    const world = new LuptonWorld(3, [-3.2, 0, -7.6]);
+    const world = open(3, [-3.2, 0, -7.6]);
     walkTo(world, -3.4, -8.6);
     walkTo(world, -3.4, -12.4);
     walkTo(world, -3.4, -8.6);
     // Turned south, the leg's inner wall holds.
     expect(walk(world, -Math.PI / 2, 3).x).toBeLessThan(-0.9);
     world.dispose();
-    const corner = new LuptonWorld(3, [0, 0, -7.6]);
+    const corner = open(3, [0, 0, -7.6]);
     expect(walk(corner, AHEAD, 3).z).toBeGreaterThan(-8);
     corner.dispose();
   });

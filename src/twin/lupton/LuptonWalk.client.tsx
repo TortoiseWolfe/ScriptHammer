@@ -16,20 +16,26 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Group, PerspectiveCamera } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { getAssetUrl } from '@/config/project.config';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCameraFeel } from '@/lib/cod';
 import { makeWalkMove } from '@/stage/embodiedWalk';
 import { Rig } from '@/stage/Rig';
+import { loadBuilding, type Building } from './building';
 import { loadGuide, type Guide } from './guide';
 import { idleRide, pressFloor, stepRide, type Phase, type Ride } from './ride';
 import {
+  BUILDING,
   DIMENSIONS,
+  INNER_Z,
   insideLiftCar,
   listGuesses,
   SPAWN,
+  verticalFov,
   type Level,
 } from './scene';
-import { LuptonWorld } from './world';
+import { figure, LuptonWorld } from './world';
 
 interface Hud {
   level: Level;
@@ -51,6 +57,11 @@ declare global {
       yaw: number;
       liftDoor: number;
       look: (yaw: number, pitch?: number) => void;
+      /** Put the walker on the ground floor at this spot, street level. */
+      stand: (x: number, z: number) => void;
+      /** Stand a 1.75 m person there, to judge sizes by. */
+      figure: (x: number, z: number) => void;
+      lens: number;
     };
   }
 }
@@ -64,16 +75,18 @@ function placeName({ level, inCar, phase }: Hud, x: number, z: number): string {
     return x > -0.6 && z < -DIMENSIONS.classroomDepth.value
       ? 'Third-floor hallway'
       : 'The meeting room';
-  if (z > 0) return 'Outside the front door';
-  return z > -5.7 ? 'Front stair' : 'First-floor lobby';
+  if (z > BUILDING.doorZ) return 'Outside the front door';
+  return z > INNER_Z - 0.2 ? 'Front stair' : 'First-floor lobby';
 }
 
 function Walker({
+  building,
   controls,
   reducedMotion,
   guideLayer,
   onHud,
 }: {
+  building: Building;
   controls: MutableRefObject<Controls | null>;
   reducedMotion: boolean;
   guideLayer: Group;
@@ -81,6 +94,7 @@ function Walker({
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const canvas = useThree((s) => s.gl.domElement);
+  const aspect = useThree((s) => s.size.width / s.size.height);
   const { apply } = useCameraFeel();
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
@@ -98,7 +112,7 @@ function Walker({
     rig.yaw = 0;
     rig.pitch = 0.05;
     rig.bind();
-    const world = new LuptonWorld(1, SPAWN);
+    const world = new LuptonWorld(building, 1, SPAWN);
     holder.add(world.group);
     const state = { rig, world, ride: idleRide(1), last: '' };
     live.current = state;
@@ -199,7 +213,15 @@ function Walker({
       live.current = null;
       delete window.__lupton;
     };
-  }, [camera, canvas, apply, controls, holder]);
+  }, [building, camera, canvas, apply, controls, holder]);
+
+  // A natural lens in place of the rig's wide game one.
+  useEffect(() => {
+    const rig = live.current?.rig;
+    if (!rig) return;
+    rig.walkFov = rig.viewFov = camera.fov = verticalFov(aspect);
+    camera.updateProjectionMatrix();
+  }, [aspect, camera, building]);
 
   useFrame(({ clock }, delta) => {
     const state = live.current as
@@ -245,9 +267,20 @@ function Walker({
       z,
       yaw: rig.yaw,
       liftDoor: world.openness('lift'),
+      lens: camera.fov,
       look: (yaw, pitch = 0) => {
         rig.yaw = yaw;
         rig.pitch = pitch;
+      },
+      stand: (x, z) => {
+        world.load(1, [x, SPAWN[1], z]);
+        state.ride = idleRide(1);
+        state.attach();
+      },
+      figure: (x, z) => {
+        const person = figure();
+        person.position.set(x, SPAWN[1], z);
+        world.group.add(person);
       },
     };
   });
@@ -301,6 +334,28 @@ export default function LuptonWalk() {
   const [guide, setGuide] = useState<Guide | null>(null);
   const [guideError, setGuideError] = useState('');
   const guideLayer = useMemo(() => new Group(), []);
+  const [building, setBuilding] = useState<Building | null>(null);
+  const [missing, setMissing] = useState(false);
+
+  // No model, no walk: nothing drawn here stands in for the building.
+  useEffect(() => {
+    let stale = false;
+    const loader = new GLTFLoader();
+    loadBuilding(async (file) => {
+      return (await loader.loadAsync(getAssetUrl(file))).scene;
+    }).then(
+      (loaded) => {
+        if (!stale) setBuilding(loaded);
+      },
+      (error: Error) => {
+        console.error(error);
+        if (!stale) setMissing(true);
+      }
+    );
+    return () => {
+      stale = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!scan) return;
@@ -343,7 +398,12 @@ export default function LuptonWalk() {
   return (
     <main className="bg-base-300 text-base-content fixed inset-0 z-[60]">
       <Canvas
-        camera={{ fov: 70, near: 0.08, far: 200, position: [0, -0.4, 3.8] }}
+        camera={{
+          fov: verticalFov(16 / 9),
+          near: 0.08,
+          far: 600,
+          position: [SPAWN[0], SPAWN[1] + 1.7, SPAWN[2]],
+        }}
         dpr={[1, 1.5]}
         aria-label="3D walk through the Lupton Building"
         role="img"
@@ -355,15 +415,18 @@ export default function LuptonWalk() {
         <pointLight position={[1, 3, -18]} intensity={9} distance={11} />
         <pointLight position={[0, 2.8, -9]} intensity={9} distance={11} />
         <pointLight position={[0, 1.6, -3]} intensity={5} distance={8} />
-        <Walker
-          controls={controls}
-          reducedMotion={reducedMotion}
-          guideLayer={guideLayer}
-          onHud={(next, name) => {
-            setHud(next);
-            setPlace(name);
-          }}
-        />
+        {building && (
+          <Walker
+            building={building}
+            controls={controls}
+            reducedMotion={reducedMotion}
+            guideLayer={guideLayer}
+            onHud={(next, name) => {
+              setHud(next);
+              setPlace(name);
+            }}
+          />
+        )}
         <primitive object={guideLayer} />
       </Canvas>
 
@@ -376,8 +439,14 @@ export default function LuptonWalk() {
           <div className="bg-base-100 pointer-events-auto max-w-sm rounded-lg p-3 shadow">
             <h1 className="text-base font-bold">Inside the Lupton Building</h1>
             <p role="status" aria-live="polite" className="font-semibold">
-              {place}
+              {building ? place : missing ? '' : 'Loading the Lupton Building…'}
             </p>
+            {missing && (
+              <p role="alert" className="text-error font-semibold">
+                The walk did not start: the model of the Lupton Building did not
+                load.
+              </p>
+            )}
             <details className="text-sm">
               <summary className="min-h-11 cursor-pointer content-center">
                 Controls, and what is a guess
@@ -388,10 +457,10 @@ export default function LuptonWalk() {
                 elevator press 3 or 1.
               </p>
               <p className="mt-2">
-                The outline and front windows are measured. The meeting room is
-                read by eye from a 3D scan of it. No picture shows the hallway,
-                so it is left bare. The entrance, lobby, stair and elevator are
-                still rough guesses.
+                Outside is a model of the real building and of Georgia Avenue.
+                The meeting room is read by eye from a 3D scan of it. No picture
+                shows the hallway, so it is left bare. Past the front door, the
+                lobby, stair and elevator are still rough guesses.
               </p>
               <ul
                 // It scrolls, so the keyboard has to be able to reach it.
@@ -407,6 +476,10 @@ export default function LuptonWalk() {
             <Link href="/chatt/" className="link inline-block py-2 text-sm">
               Back to the city
             </Link>
+            <p className="text-xs">
+              Map data © OpenStreetMap contributors, ODbL. Ground and heights:
+              USGS 3DEP, public domain.
+            </p>
           </div>
 
           <details className="bg-base-100 pointer-events-auto max-w-xs rounded-lg p-3 text-sm shadow">
