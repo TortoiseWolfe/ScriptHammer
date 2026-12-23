@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SiteConfigSchema,
+  VenueModelSchema,
   loadSiteConfig,
   sitePaths,
   defaultTerrainGrid,
@@ -12,6 +13,32 @@ const MINIMAL = {
   slug: 'nowhere',
   name: 'Nowhere',
   box: { swLat: 1, swLon: 2, neLat: 1.01, neLon: 2.01 },
+};
+
+// Synthetic values on purpose: the shipped chatt numbers are pinned in
+// src/twin/cesium/__tests__/venue.test.ts.
+const VENUE = {
+  name: 'Test Hall',
+  file: 'venue/test-hall.glb',
+  lat: 35.0436,
+  lon: -85.3095,
+  headingDeg: 1,
+  groundOffsetM: 0.1,
+  anchorLat: 35.0443,
+  anchorLon: -85.3087,
+  hideBuildingIds: [123456],
+  source: 'synthetic test fixture',
+};
+
+const STREET = {
+  file: 'venue/test-street.glb',
+  hideBuildingIds: [234567],
+  groundCut: [
+    [-85.3095, 35.0436],
+    [-85.3094, 35.0436],
+    [-85.3094, 35.0437],
+  ],
+  source: 'synthetic test street',
 };
 
 describe('SiteConfigSchema', () => {
@@ -180,8 +207,69 @@ describe('siteManifestBlock', () => {
     expect(block.subtitle).toBe('a living tilt-shift diorama');
     expect(block.palette).toBe('toy');
     expect(block.day).toBeCloseTo(0.4, 10);
-    expect(block.tour).toHaveLength(7);
+    expect(block.tour).toHaveLength(8);
     expect(block.trolley).toHaveLength(16);
     expect(block.framing).toEqual({ homeFocus: [-150.73, 0, -2177.43] });
+  });
+  it('carries a venueModel through to the manifest block, and only when set', () => {
+    const cfg = SiteConfigSchema.parse({ ...MINIMAL, venueModel: VENUE });
+    expect(siteManifestBlock(cfg).venueModel).toEqual(VENUE);
+    // The no-venue case is the omit-everything test above: it deep-equals a
+    // block with no venueModel key at all, so an absent block stays absent.
+    expect(
+      'venueModel' in siteManifestBlock(SiteConfigSchema.parse(MINIMAL))
+    ).toBe(false);
+  });
+});
+
+describe('VenueModelSchema', () => {
+  it('accepts a good entry and is absent from a config that omits it', () => {
+    expect(VenueModelSchema.parse(VENUE)).toEqual(VENUE);
+    expect(SiteConfigSchema.parse(MINIMAL).venueModel).toBeUndefined();
+  });
+  it('defaults hideBuildingIds to none', () => {
+    const rest: Record<string, unknown> = { ...VENUE };
+    delete rest.hideBuildingIds;
+    expect(VenueModelSchema.parse(rest).hideBuildingIds).toEqual([]);
+  });
+  it('rejects the entries a typo would produce', () => {
+    const bad = (patch: Record<string, unknown>) =>
+      VenueModelSchema.safeParse({ ...VENUE, ...patch }).success;
+    expect(bad({})).toBe(true); // the control: the fixture itself is good
+    expect(bad({ name: '' })).toBe(false);
+    expect(bad({ file: 'venue/test-hall.obj' })).toBe(false);
+    expect(bad({ file: '../outside.glb' })).toBe(false);
+    expect(bad({ file: '/abs/path.glb' })).toBe(false);
+    expect(bad({ lat: 91 })).toBe(false);
+    expect(bad({ lon: -181 })).toBe(false);
+    expect(bad({ headingDeg: Infinity })).toBe(false);
+    expect(bad({ headingDeg: 361 })).toBe(false);
+    expect(bad({ groundOffsetM: 51 })).toBe(false);
+    expect(bad({ anchorLon: -84.0 })).toBe(false); // ~100 km from the model
+    expect(bad({ hideBuildingIds: [0] })).toBe(false);
+    expect(bad({ hideBuildingIds: [1.5] })).toBe(false);
+    expect(bad({ hideBuildingIds: [7, 7] })).toBe(false);
+    expect(bad({ source: '' })).toBe(false);
+  });
+  it('takes the street around the building, and stays without one', () => {
+    const street = (patch: Record<string, unknown> = {}) =>
+      VenueModelSchema.safeParse({ ...VENUE, street: { ...STREET, ...patch } });
+    expect(street().success).toBe(true); // the control
+    expect(street().data?.street).toEqual(STREET);
+    expect('street' in VenueModelSchema.parse(VENUE)).toBe(false);
+    expect(street({ file: '../outside.glb' }).success).toBe(false);
+    expect(street({ hideBuildingIds: [7, 7] }).success).toBe(false);
+    expect(street({ groundCut: STREET.groundCut.slice(0, 2) }).success).toBe(
+      false
+    );
+    expect(street({ source: '' }).success).toBe(false);
+    // lat and lon the wrong way round: the hole would open somewhere else
+    const swapped = STREET.groundCut.map(([a, b]) => [b, a]);
+    expect(street({ groundCut: swapped }).success).toBe(false);
+  });
+  it('is declared on the chatt site config the bake reads', () => {
+    const v = loadSiteConfig('chatt').venueModel;
+    expect(v?.name).toBe('Lupton Building');
+    expect(v?.hideBuildingIds).toEqual([150237332]);
   });
 });

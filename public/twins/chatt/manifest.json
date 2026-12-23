@@ -85,6 +85,13 @@
         "dwell": 6,
         "name": "Chattanooga Choo Choo",
         "blurb": "Historic Terminal Station (1909), immortalized by the 1941 Glenn Miller hit. Now a hotel + gardens on the Southside."
+      },
+      {
+        "pos": [-121, 119, -1013],
+        "look": [-61, 28, -1153],
+        "dwell": 5,
+        "name": "Lupton Building",
+        "blurb": "1010 Georgia Ave. Built about 1910 per the county assessor card; The Enterprise Center is in Suite 300. The shape is measured from USGS LiDAR; the windows, doors and brick are drawn by hand from street photos."
       }
     ],
     "trolley": [
@@ -97,6 +104,29 @@
       "lat": 35.0212761,
       "lon": -85.2672533,
       "label": "1887 Victorian \u2014 As-Built"
+    },
+    "venueModel": {
+      "name": "Lupton Building",
+      "file": "venue/lupton-building.glb",
+      "lat": 35.04359627,
+      "lon": -85.30953,
+      "headingDeg": 0.9714,
+      "groundOffsetM": 0.12,
+      "anchorLat": 35.04426,
+      "anchorLon": -85.308694,
+      "hideBuildingIds": [150237332],
+      "street": {
+        "file": "venue/lupton-street.glb",
+        "hideBuildingIds": [150237330, 150237349, 66982154, 66981737, 557103137],
+        "groundCut": [
+          [-85.3101344, 35.0437582],
+          [-85.308732, 35.0432277],
+          [-85.3078671, 35.0447741],
+          [-85.3092695, 35.0453046]
+        ],
+        "source": "Curbs, road, sidewalks, block ground, lights and neighbouring buildings measured from USGS 3DEP LiDAR (public domain), City of Chattanooga road edges, OpenStreetMap (ODbL), aerial and street photos; no photo pixels are in the file. Road paint colours follow the photos; its pattern is a stand-in, not the real mural. Walls no photo shows, and all walls of the two far buildings, carry no windows. The wall colours of those two (Solomon Federal Building, Edney Building) are not sourced: quiet stone and brick tones stand in. Trees, manholes, white posts and planting beds are left out until they are measured on site."
+      },
+      "source": "Walls and roof heights from USGS 3DEP LiDAR (public domain). Windows, doors, stone and brick modelled by hand, measured from Mapillary street photos by jarielj (CC BY-SA); no photo pixels are in the file. No Google or 3D Warehouse content."
     },
     "water": true,
     "hasHouse": false
