@@ -4,8 +4,12 @@ on:
   push:
     branches: [main]
   schedule:
-    # Once a day at 23:07 UTC (6:07 PM Eastern in winter), so a post whose publish time has come
-    # appears without a push. scripts/ci/hold-future-band-posts.mjs decides which posts wait.
+    # Band posts carry a 6 PM Eastern publish time, and one has to appear without a push.
+    # GitHub starts this repository's timed runs three to seven hours late, every day, so one
+    # entry at 6 PM lands near midnight. These entries are spread so that one of them starts
+    # soon after 6 PM Eastern. `on-time` below stops the ones that start before then, and
+    # scripts/ci/hold-future-band-posts.mjs still decides which posts wait.
+    - cron: '7 16-20 * * *'
     - cron: '7 23 * * *'
   workflow_dispatch:
 
@@ -19,7 +23,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A timed run only has work to do in the evening, once the day's post is due. A push or a run
+  # started by hand always goes ahead.
+  on-time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.clock.outputs.go }}
+    steps:
+      - name: Is the day's post due yet?
+        id: clock
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          hour=$(TZ=America/New_York date +%-H)
+          if [ "$EVENT" != "schedule" ] || [ "$hour" -ge 18 ] || [ "$hour" -lt 6 ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Before 6 PM Eastern, so there is nothing new to publish."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-deploy:
+    needs: on-time
+    if: needs.on-time.outputs.go == 'true'
     runs-on: ubuntu-latest
     # Cap: observed max 3.0 min; build + storybook, and a stuck deploy is worse than a failed one. Uncapped, a hung job runs to the 360-minute default (#1119).
     timeout-minutes: 20

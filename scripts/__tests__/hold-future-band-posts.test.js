@@ -7,6 +7,7 @@
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -34,9 +35,8 @@ describe('hold-future-band-posts.mjs', () => {
   beforeEach(async () => {
     overlay = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-'));
     fs.mkdirSync(path.join(overlay, 'public', 'blog'), { recursive: true });
-    ({ holdFuturePosts: hold } = await import(
-      '../ci/hold-future-band-posts.mjs'
-    ));
+    ({ holdFuturePosts: hold } =
+      await import('../ci/hold-future-band-posts.mjs'));
   });
   afterEach(() => fs.rmSync(overlay, { recursive: true, force: true }));
 
@@ -83,9 +83,46 @@ describe('hold-future-band-posts.mjs', () => {
       path.join(ROOT, '.github', 'workflows', 'deploy.yml'),
       'utf8'
     );
+    // GitHub starts these runs three to seven hours late, so they are spread over the afternoon
+    // and one of them lands soon after 6 PM Eastern.
     assert.match(
       deploy,
-      /^ {2}schedule:\n(?: {4}#.*\n)* {4}- cron: '7 23 \* \* \*'/m
+      /^ {2}schedule:\n(?: {4}#.*\n)* {4}- cron: '7 16-20 \* \* \*'\n {4}- cron: '7 23 \* \* \*'/m
     );
+    assert.match(deploy, /if: needs\.on-time\.outputs\.go == 'true'/);
+  });
+
+  it('a timed deploy waits for 6 PM Eastern, and a push never waits', () => {
+    const deploy = fs.readFileSync(
+      path.join(ROOT, '.github', 'workflows', 'deploy.yml'),
+      'utf8'
+    );
+    const step = deploy.match(/id: clock\n[\s\S]*?run: \|\n((?: {10}.*\n)+)/);
+    assert.ok(step, 'the clock step is in deploy.yml');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'on-time-'));
+    // A stand-in for `date`, so the test can pick the hour.
+    fs.writeFileSync(path.join(dir, 'date'), '#!/bin/sh\necho "$FAKE_HOUR"\n', {
+      mode: 0o755,
+    });
+    const go = (event, hour) => {
+      const output = path.join(dir, 'output');
+      fs.writeFileSync(output, '');
+      execFileSync('bash', ['-c', step[1]], {
+        env: {
+          PATH: `${dir}:${process.env.PATH}`,
+          EVENT: event,
+          FAKE_HOUR: String(hour),
+          GITHUB_OUTPUT: output,
+        },
+      });
+      return fs.readFileSync(output, 'utf8').trim();
+    };
+    for (const hour of [6, 11, 17])
+      assert.equal(go('schedule', hour), 'go=false', `hour ${hour}`);
+    for (const hour of [18, 23, 0, 5])
+      assert.equal(go('schedule', hour), 'go=true', `hour ${hour}`);
+    assert.equal(go('push', 11), 'go=true');
+    assert.equal(go('workflow_dispatch', 11), 'go=true');
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

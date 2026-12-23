@@ -6,7 +6,7 @@
  * private repository at deploy time (scripts/ci/band-overlay.sh). This runs on that checkout before
  * the copy and removes each post dated in the future, with its pictures, so a week of posts can be
  * merged together and still appear one at a time. The next deploy after a post's time includes it;
- * deploy.yml also runs once a day so that does not depend on somebody pushing.
+ * deploy.yml also runs each evening so that does not depend on somebody pushing.
  *
  * Usage: node scripts/ci/hold-future-band-posts.mjs <overlay folder>
  * A post with no readable `date:` is an error, not a guess: publishing it would be the wrong way to fail.
