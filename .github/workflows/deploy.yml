@@ -3,6 +3,10 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # Once a day at 23:07 UTC (6:07 PM Eastern in winter), so a post whose publish time has come
+    # appears without a push. scripts/ci/hold-future-band-posts.mjs decides which posts wait.
+    - cron: '7 23 * * *'
   workflow_dispatch:
 
 permissions:
