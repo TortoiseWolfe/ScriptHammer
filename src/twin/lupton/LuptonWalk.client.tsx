@@ -57,8 +57,8 @@ declare global {
       yaw: number;
       liftDoor: number;
       look: (yaw: number, pitch?: number) => void;
-      /** Put the walker on the ground floor at this spot, street level. */
-      stand: (x: number, z: number) => void;
+      /** Put the walker on a floor at this spot; street level by default. */
+      stand: (x: number, z: number, level?: Level, y?: number) => void;
       /** Stand a 1.75 m person there, to judge sizes by. */
       figure: (x: number, z: number) => void;
       lens: number;
@@ -272,9 +272,9 @@ function Walker({
         rig.yaw = yaw;
         rig.pitch = pitch;
       },
-      stand: (x, z) => {
-        world.load(1, [x, SPAWN[1], z]);
-        state.ride = idleRide(1);
+      stand: (x, z, level = 1, y = SPAWN[1]) => {
+        world.load(level, [x, y, z]);
+        state.ride = idleRide(level);
         state.attach();
       },
       figure: (x, z) => {

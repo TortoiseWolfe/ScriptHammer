@@ -16,6 +16,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  MeshPhongMaterial,
   PlaneGeometry,
   RepeatWrapping,
   SphereGeometry,
@@ -98,7 +99,14 @@ function partMesh(part: Part, surfaces: Map<string, CanvasTexture>): Mesh {
   const material =
     part.glow || part.opacity !== undefined
       ? new MeshBasicMaterial(look)
-      : new MeshLambertMaterial(look);
+      : part.texture === 'planks'
+        ? // The old floor is polished: it catches the lamps.
+          new MeshPhongMaterial({
+            ...look,
+            specular: '#3a2c22',
+            shininess: 45,
+          })
+        : new MeshLambertMaterial(look);
   const mesh = new Mesh(shapeOf(part), material);
   mesh.name = part.id;
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -147,6 +155,8 @@ function signs(level: Level): Mesh[] {
           sign('1', [4.49, 1.9, -19.4], 0.9, west),
         ]
       : [
+          // The painted floor number is from a computer rendering: a guess.
+          sign('3', [4.49, 1.9, -19.4], 0.9, west),
           sign('EXIT', [-0.77, 2.34, -12.93], 0.5, west, [
             '#f2efe6',
             '#c8261c',
@@ -215,23 +225,11 @@ export class LuptonWorld {
     this.group.add(this.building.group);
 
     const solids: { mesh: Mesh; surface: string }[] = [];
-    const edge = new LineBasicMaterial({
-      color: '#2a241d',
-      transparent: true,
-      opacity: 0.35,
-    });
     const surfaces = new Map<string, CanvasTexture>();
     for (const part of PARTS[level]) {
       const mesh = partMesh(part, surfaces);
       if (part.solid) solids.push({ mesh, surface: 'concrete' });
-      if (part.hidden) continue;
-      this.group.add(mesh);
-      // Outlines only where a box stands for something with edges.
-      if (part.texture || part.shape || part.glow || part.opacity) continue;
-      const lines = new LineSegments(new EdgesGeometry(mesh.geometry), edge);
-      lines.position.copy(mesh.position);
-      lines.rotation.copy(mesh.rotation);
-      this.group.add(lines);
+      if (!part.hidden) this.group.add(mesh);
     }
     for (const s of signs(level)) this.group.add(s);
 
