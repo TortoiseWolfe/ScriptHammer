@@ -145,7 +145,7 @@ export interface WalkPlacement {
 }
 
 /**
- * @param proj the scene's projection WITHOUT the OSM `vectorOffsetM` push
+ * @param proj the projection the scene's own buildings are drawn through
  * @param minElevationM the height walk mode calls y = 0 (its terrain's lowest)
  */
 export function walkPlacement(

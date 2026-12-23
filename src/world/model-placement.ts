@@ -1,11 +1,7 @@
 // The walk-mode side of model placement, kept out of the components so it can
 // be tested without a WebGL scene.
-import { createProjection } from '@/lib/enu';
-import type {
-  Manifest,
-  WarehouseModelEntry,
-  WarehouseModelsInfo,
-} from '@/lib/manifest';
+import type { Projection } from '@/lib/enu';
+import type { WarehouseModelEntry, WarehouseModelsInfo } from '@/lib/manifest';
 import { SURVEY_FRAMES, walkPlacement } from '@/lib/survey-placement';
 
 /**
@@ -14,19 +10,16 @@ import { SURVEY_FRAMES, walkPlacement } from '@/lib/survey-placement';
  * wide). One of ours is placed from its survey anchor instead, through the
  * same function the atlas uses, with a fixed height rather than a terrain seat.
  *
- * Ours skips `vectorOffsetM`. That push lines OpenStreetMap vectors up with the
- * ground picture; a survey anchor is not an OSM vector, and the atlas has no
- * push, so keeping it would put the two viewers that far apart.
+ * Ours is drawn with the site's `vectorOffsetM` push too, because `wideProj`
+ * carries it. Walk mode's close-up ground photo is drawn with it, so taking it
+ * off our models alone would set them off their own ground (#1653).
  */
 export function toWideModels(
   info: WarehouseModelsInfo,
-  manifest: Pick<Manifest, 'box' | 'atlasBox' | 'vectorOffsetM'>,
+  narrowProj: Projection,
+  wideProj: Projection,
   minElevationM: number
 ): WarehouseModelsInfo {
-  const wideBox = manifest.atlasBox ?? manifest.box;
-  const narrowProj = createProjection(manifest.box, manifest.vectorOffsetM);
-  const wideProj = createProjection(wideBox, manifest.vectorOffsetM);
-  const groundProj = createProjection(wideBox);
   const frame = SURVEY_FRAMES[info.site];
   return {
     ...info,
@@ -34,7 +27,7 @@ export function toWideModels(
       if (e.survey && frame) {
         return {
           ...e,
-          ...walkPlacement(frame, e.survey, groundProj, minElevationM),
+          ...walkPlacement(frame, e.survey, wideProj, minElevationM),
         };
       }
       const [lon, lat] = narrowProj.enuToLonLat(e.x, e.z);

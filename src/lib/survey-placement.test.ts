@@ -39,8 +39,6 @@ const twin = (file: string) =>
 const manifest = twin('manifest.json');
 const narrowProj = createProjection(manifest.box, manifest.vectorOffsetM);
 const wideProj = createProjection(manifest.atlasBox, manifest.vectorOffsetM);
-// Where the ground picture and the terrain have a spot: no OSM vector push.
-const groundProj = createProjection(manifest.atlasBox);
 const minElevationM = minElevation(twin('terrain-wide.json'));
 const published = twin('models/models.json') as WarehouseModelsInfo;
 
@@ -91,8 +89,13 @@ describe('the shared placement against PROJ', () => {
   });
 });
 
-describe('walk mode puts a model where the ground has that spot', () => {
-  const [entry] = toWideModels(oursOnly, manifest, minElevationM).models;
+describe('walk mode puts a model where the map draws that spot', () => {
+  const [entry] = toWideModels(
+    oursOnly,
+    narrowProj,
+    wideProj,
+    minElevationM
+  ).models;
   // What WarehouseModels gives its <group>. Ground and bottom are deliberately
   // nonsense: a survey-placed model must not be seated on the terrain.
   const group = new Object3D();
@@ -104,9 +107,8 @@ describe('walk mode puts a model where the ground has that spot', () => {
   it.each(CHECK_POINTS)('%s lands within 0.5 m', (name) => {
     const t = truth.points[name];
     const got = new Vector3(t.x, 0, t.z).applyMatrix4(group.matrixWorld);
-    const [x, z] = groundProj.lonLatToEnu(t.lon, t.lat);
-    // Tighter than 0.5 m: the OSM push is 0.5 m and must not come back.
-    expect(Math.hypot(got.x - x, got.z - z)).toBeLessThan(0.05);
+    const [x, z] = wideProj.lonLatToEnu(t.lon, t.lat);
+    expect(Math.hypot(got.x - x, got.z - z)).toBeLessThan(TOLERANCE_M);
     expect(got.y).toBeCloseTo(
       CHATT_SURVEY_FRAME.originNavd88M - minElevationM,
       6
@@ -195,7 +197,12 @@ describe('the outlines the map already draws', () => {
 describe('nothing that ships today moves', () => {
   it('reprojects every imported model exactly as before', () => {
     expect(published.models.length).toBeGreaterThan(100);
-    const wide = toWideModels(published, manifest, minElevationM).models;
+    const wide = toWideModels(
+      published,
+      narrowProj,
+      wideProj,
+      minElevationM
+    ).models;
     published.models.forEach((e, i) => {
       const [x, z] = wideProj.lonLatToEnu(...narrowProj.enuToLonLat(e.x, e.z));
       expect(wide[i]).toEqual({ ...e, x, z });
