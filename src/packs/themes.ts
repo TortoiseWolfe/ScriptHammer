@@ -1,3 +1,5 @@
+import { GRADE_WARMTH } from '@/post/shaders';
+
 export interface PaletteProfile {
   label: string;
   gradeSat: number;
@@ -42,4 +44,22 @@ export function applyProfile(
     contrast: base.contrast * p.gradeContrast,
     vignette: base.vignette * p.gradeVignette,
   };
+}
+
+/**
+ * The grade for the camera mode in use. `setGrade` only overwrites the keys it
+ * is given, so every branch names `warmth`: leave it out of the overview and
+ * walk mode's 0 would stay behind after you leave the street.
+ */
+export function gradeForMode(
+  mode: string,
+  base: { saturation: number; contrast: number; vignette: number },
+  p: PaletteProfile
+): Record<string, number> {
+  // Walk drops the miniature grade for a neutral street-level look, so brick,
+  // stone and aerial ground read as their own colours.
+  if (mode === 'walk') {
+    return { saturation: 1.02, contrast: 0.98, vignette: 0, warmth: 0 };
+  }
+  return { ...applyProfile(base, p), warmth: GRADE_WARMTH };
 }
