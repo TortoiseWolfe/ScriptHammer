@@ -88,9 +88,21 @@ describe('assignSlugs ↔ committed chatt artifact', () => {
     const curated: { neighborhoods: { ids: string[] }[] } = JSON.parse(
       readFileSync(path.resolve('scripts/warehouse/curated-chatt.json'), 'utf8')
     );
-    const models: {
-      models: { slug: string; warehouseId: string; title: string }[];
-    } = JSON.parse(readFileSync(modelsPath, 'utf8'));
+    interface Served {
+      slug: string;
+      warehouseId: string;
+      title: string;
+      source?: 'authored';
+    }
+    const served: { models: Served[]; retired?: Served[] } = JSON.parse(
+      readFileSync(modelsPath, 'utf8')
+    );
+    // Imported models only, switched off or not: ours have no Warehouse id.
+    const models = {
+      models: [...served.models, ...(served.retired ?? [])].filter(
+        (m) => m.source !== 'authored'
+      ),
+    };
     const unpublished: Record<string, string> = JSON.parse(
       readFileSync(
         path.resolve(

@@ -20,6 +20,11 @@ interface ModelEntry {
   creator: string;
   url: string;
   neighborhood?: string;
+  /** 'authored' on our own models; absent ⇒ imported from 3D Warehouse. */
+  source?: 'authored';
+  licence?: string;
+  /** Set on imported models that are switched off. */
+  show?: 'ours' | 'outline';
 }
 
 /**
@@ -39,9 +44,12 @@ function loadModels(): ModelEntry[] {
     'models.json'
   );
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as
-    | { models: ModelEntry[] }
+    | { models: ModelEntry[]; retired?: ModelEntry[] }
     | ModelEntry[];
-  const list = Array.isArray(parsed) ? parsed : parsed.models;
+  // A switched-off import keeps its credit.
+  const list = Array.isArray(parsed)
+    ? parsed
+    : [...parsed.models, ...(parsed.retired ?? [])];
   return [...list].sort(
     (a, b) =>
       a.creator.localeCompare(b.creator) || a.title.localeCompare(b.title)
@@ -49,7 +57,9 @@ function loadModels(): ModelEntry[] {
 }
 
 export default function CreditsPage() {
-  const models = loadModels();
+  const all = loadModels();
+  const ours = all.filter((m) => m.source === 'authored');
+  const models = all.filter((m) => m.source !== 'authored');
   const byCreator = new Map<string, ModelEntry[]>();
   for (const m of models) {
     const arr = byCreator.get(m.creator) ?? [];
@@ -90,8 +100,24 @@ export default function CreditsPage() {
           </ul>
         </section>
 
+        {ours.length > 0 && (
+          <section className="mb-8">
+            <h2>Models we built</h2>
+            <ul>
+              {ours.map((m) => (
+                <li key={m.slug}>
+                  <a href={m.url} rel="noreferrer noopener" target="_blank">
+                    {m.title}
+                  </a>
+                  , by {m.creator} ({m.licence})
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section className="mb-8">
-          <h2>3D models</h2>
+          <h2>{ours.length > 0 ? '3D Warehouse models' : '3D models'}</h2>
           <p>
             Every model below is linked to its original 3D Warehouse page.
             Selecting a building in the twin (look at it and press <kbd>E</kbd>)
@@ -114,6 +140,7 @@ export default function CreditsPage() {
                     <a href={m.url} rel="noreferrer noopener" target="_blank">
                       {m.title}
                     </a>
+                    {m.show ? ' (no longer drawn)' : null}
                   </li>
                 ))}
               </ul>

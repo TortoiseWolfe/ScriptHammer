@@ -9,6 +9,11 @@
 // output of the in-viewer Edit mode), carries provenance + ratings, and
 // writes public/twins/<site>/models/models.json.
 //
+// Our own models (authored-<site>.json) go out in the same file, and
+// model-source-<site>.json says per imported model which one is drawn. See
+// ./authored.ts. An imported model that is switched off is listed under
+// `retired` with its credit, and its GLB stays.
+//
 // public/twins/*/models/ is gitignored by DEFAULT; publishing is a per-site
 // decision recorded in .gitignore (chatt is published, 2026-07-10). The
 // runtime treats models.json as an optional asset — absent file ⇒ layer off.
@@ -28,6 +33,11 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProjection } from '../bake/enu';
 import { applyOverrides, assignSlugs, type PlacementOverride } from './lib';
+import { parseAuthored, parseModelSources, type ModelSource } from './authored';
+import {
+  placeSurveyPoint,
+  SURVEY_FRAMES,
+} from '../../src/lib/survey-placement';
 
 const { values: args } = parseArgs({
   options: { site: { type: 'string', default: 'chatt' } },
@@ -152,7 +162,11 @@ interface EmittedModel {
   file: string;
   title: string;
   creator: string;
-  warehouseId: string;
+  /** Absent on our own models. */
+  warehouseId?: string;
+  source?: 'authored';
+  licence?: string;
+  survey?: { x: number; y: number; z: number };
   url: string;
   neighborhood: string;
   x: number;
@@ -184,7 +198,37 @@ const bakedBuildings: BakedBuilding[] = JSON.parse(
 
 const SIZE_WARN_BYTES = 1_000_000;
 
+// --- Our own models and the per-model setting -------------------------------
+// Both are read, and every mistake thrown, BEFORE anything is swept.
+
+function readOptional(file: string, fallback: unknown): unknown {
+  const full = path.resolve(file);
+  return existsSync(full) ? JSON.parse(readFileSync(full, 'utf8')) : fallback;
+}
+
+const importedSlugs = new Set(slugById.values());
+const authored = parseAuthored(
+  readOptional(`scripts/warehouse/authored-${site}.json`, { models: [] }),
+  {
+    importedSlugs,
+    neighborhoods: new Set(curatedFile.neighborhoods.map((n) => n.key)),
+  }
+);
+const sourceOf = parseModelSources(
+  readOptional(`scripts/warehouse/model-source-${site}.json`, { models: {} }),
+  { importedSlugs, authored }
+);
+for (const a of authored) {
+  if (!existsSync(path.join(outDir, a.file))) {
+    throw new Error(
+      `[emit] ${a.slug}: our model ${a.file} is not in public/twins/${site}/models/ — nothing written, nothing swept`
+    );
+  }
+}
+
 const models: EmittedModel[] = [];
+/** Imported models switched off: not drawn, still on disk, still credited. */
+const retired: (EmittedModel & { show: ModelSource })[] = [];
 const hideBuildingIds = new Set<number>();
 let excluded = 0;
 for (const hood of curatedFile.neighborhoods) {
@@ -245,6 +289,11 @@ for (const hood of curatedFile.neighborhoods) {
         `[emit] WARNING ${slug}: served GLB ${(glbBytes / 1e6).toFixed(2)}MB exceeds the ${SIZE_WARN_BYTES / 1e6}MB per-building budget`
       );
     }
+    const show = sourceOf(slug);
+    if (show !== 'imported') {
+      retired.push({ ...tuned, show });
+      continue;
+    }
     // Suppress the massing box(es) under the TUNED anchor so the sampled
     // building and its extruded twin never z-fight.
     for (const bid of boxesUnder(tuned.x, tuned.z, bakedBuildings)) {
@@ -257,9 +306,67 @@ for (const hood of curatedFile.neighborhoods) {
   );
 }
 
-// The served dir mirrors models.json exactly: sweep GLBs that are no longer
-// listed (excluded models, renamed slugs) — all regenerable from raw/.
-const listed = new Set(models.map((m) => m.file));
+// Our own models, drawn unless the imported model they replace still is.
+let oursDrawn = 0;
+for (const a of authored) {
+  if (a.replaces && sourceOf(a.replaces) !== 'ours') continue;
+  let lat = a.lat!;
+  let lon = a.lon!;
+  let turn: { yawDeg: number; scale?: number } = { yawDeg: a.yawDeg ?? 0 };
+  if (a.survey) {
+    const frame = SURVEY_FRAMES[site];
+    if (!frame) {
+      throw new Error(`[emit] ${a.slug}: ${site} has no laser survey frame`);
+    }
+    const placed = placeSurveyPoint(frame, a.survey);
+    lat = Number(placed.lat.toFixed(8));
+    lon = Number(placed.lon.toFixed(8));
+    turn = {
+      yawDeg: Number((-placed.turnDeg).toFixed(4)),
+      scale: Number(placed.groundScale.toFixed(6)),
+    };
+  }
+  const [x, z] = proj.lonLatToEnu(lon, lat);
+  if (Math.abs(x) > widthM / 2 || Math.abs(z) > depthM / 2) {
+    throw new Error(`[emit] ${a.slug}: anchor outside the ${site} ground`);
+  }
+  const entry: EmittedModel = {
+    slug: a.slug,
+    file: a.file,
+    title: a.title,
+    creator: a.creator,
+    source: 'authored',
+    licence: a.licence,
+    url: a.url,
+    neighborhood: a.neighborhood,
+    x: Number(x.toFixed(2)),
+    z: Number(z.toFixed(2)),
+    ...turn,
+    lat,
+    lon,
+    ...(a.survey ? { survey: a.survey } : {}),
+  };
+  const override = overrides[a.slug];
+  if (a.survey && override && !override.exclude) {
+    throw new Error(
+      `[emit] ${a.slug}: a surveyed model takes no hand nudges — fix its survey anchor`
+    );
+  }
+  const tuned = applyOverrides(entry, override);
+  if (!tuned) continue;
+  for (const bid of a.hideBuildingIds) hideBuildingIds.add(bid);
+  models.push(tuned);
+  oursDrawn++;
+}
+
+// The served dir mirrors what we hold: drawn models, switched-off imports and
+// every authored model, drawn or not. Anything else is swept (excluded models,
+// renamed slugs) — all regenerable from raw/.
+const listed = new Set([
+  ...models.map((m) => m.file),
+  ...retired.map((m) => m.file),
+  ...authored.map((a) => a.file),
+]);
 for (const f of readdirSync(outDir)) {
   if (f.endsWith('.glb') && !listed.has(f)) {
     rmSync(path.join(outDir, f));
@@ -280,11 +387,12 @@ writeFileSync(
       // Massing boxes to hide while this layer renders (z-fighting fix).
       hideBuildingIds: [...hideBuildingIds].sort((a, b) => a - b),
       models,
+      ...(retired.length ? { retired } : {}),
     },
     null,
     2
   )
 );
 console.log(
-  `\n[emit] ${models.length} models (${excluded} excluded), ${hideBuildingIds.size} massing boxes suppressed → public/twins/${site}/models/`
+  `\n[emit] ${models.length} models drawn (${oursDrawn} ours), ${retired.length} switched off, ${excluded} excluded, ${hideBuildingIds.size} massing boxes suppressed → public/twins/${site}/models/`
 );

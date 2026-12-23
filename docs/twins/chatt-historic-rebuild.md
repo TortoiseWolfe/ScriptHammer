@@ -176,24 +176,39 @@ The full brief is [car-barns/BRIEF.md](car-barns/BRIEF.md), the measurements are
 
 ## Replacing a Warehouse slot
 
-**This does not work yet.** Three pieces of code have to change first, and #1290 tracks them:
+Two committed files do this. `pnpm warehouse:sync` reads both and checks them before it
+deletes anything.
 
-1. **`scripts/warehouse/emit-models.ts` needs an authored source.** Today it projects Warehouse inventory only, and its sweep (lines 260-268) **deletes every served GLB not on its list**, so an own-authored model is wiped by the next `pnpm warehouse:sync`. Add a committed `scripts/warehouse/authored-chatt.json` (slug, file, title, creator, url, licence, lat, lon, yawDeg, neighborhood, replaces, hideBuildingIds). Emit it through the same `lonLatToEnu`, overrides and `boxesUnder`, and add it to the keep-list.
-2. **Types and credits:**
-   - `src/lib/manifest.ts:391-417`: make `warehouseId` optional and add `source` and `licence`.
-   - `src/app/credits/page.tsx`: split into own-authored and 3D Warehouse sections.
-   - `src/twin/SelectedBuildingCard.tsx`: stop hard-coding "View on 3D Warehouse".
-   - `tests/unit/credits-page.test.ts:48-55` and `scripts/warehouse/__tests__/slugs.test.ts:103-105`: accept authored entries.
-3. **Suppression.** `emit` hides OSM boxes within 10 m of the anchor. A demolished building may have nothing left to hide, while its **replacement** (a new hotel) will extrude on top of it when OSM maps it. So an authored entry needs an explicit `hideBuildingIds`. For the Car Barns, the neighbouring office (way 66418285) is mis-drawn 4.3–4.8 m into the barn and must be clipped, not hidden.
+- **`scripts/warehouse/authored-chatt.json`** lists our own models: `slug`, `file`, `title`,
+  `creator`, `url`, `licence`, `neighborhood`, `hideBuildingIds`, and either `survey`
+  (`{x, y, z}` in the laser survey's frame) or `lat` and `lon` (with an optional `yawDeg`).
+  `replaces` names the imported model it stands in for. Its slug must differ from every
+  imported slug, so ours of the Lupton Building is `ours-lupton-building`.
+- **`scripts/warehouse/model-source-chatt.json`** holds one setting per imported model:
+  `imported` (draw the 3D Warehouse model), `ours` (draw the authored model that replaces
+  it) or `outline` (draw neither, so the map's plain box shows). Every model is on
+  `imported` today.
 
-Then, per building:
+A switched-off model keeps its GLB and its credit: the sync lists it under `retired` in
+`models.json`, and `/credits` shows it as no longer drawn.
 
-- Exclude the Warehouse slug in `scripts/warehouse/overrides-chatt.json`, with a `_why` naming the issue.
-- Add the authored entry. Place the anchor at the SketchUp origin (a surveyed corner), set `yawDeg` from the measured rotation, and fine-tune in `/chatt/?edit&select=<slug>`.
-- Run `pnpm warehouse:sync`, then the warehouse and credits tests, then walk to the building in `/chatt/?diorama&walk`.
+Per building:
+
+- Commit the GLB to `public/twins/chatt/models/`. A surveyed model keeps the survey's axes
+  (+x grid east, +y up, +z grid south) and takes no hand nudges: both viewers place it
+  through `src/lib/survey-placement.ts`, which handles the datum and the 0.97 degree turn.
+- Add the authored entry, with `replaces`. `hideBuildingIds` is written out in full: a
+  demolished building may have no box left to hide, while its replacement will extrude on
+  top of it when OSM maps it. For the Car Barns, the neighbouring office (way 66418285) is
+  mis-drawn 4.3–4.8 m into the barn and must be clipped, not hidden.
+- Set the imported model to `ours`. Set it back to `imported` to undo.
+- Run `pnpm warehouse:sync`, then the warehouse and credits tests, then walk to the
+  building in `/chatt/?diorama&walk`.
 - Re-bake TurtleWolfe-Expo's `city.json` if the game should get it too.
 
-**The default `/chatt` view is the Cesium atlas, and it draws no GLBs at all**, Warehouse or authored. It also has no suppression, so rebuilt buildings show only in `?diorama`. Making Cesium render authored GLBs, and hide the OSM boxes under them, is new code; open its issue when someone starts it.
+**The default `/chatt` view is the Cesium atlas.** It draws our surveyed models and no
+imported ones, and it does not yet hide the OSM boxes under them: that is the next step,
+before any of ours is published.
 
 ## Traps found while researching (keep these)
 

@@ -99,7 +99,7 @@ export default function SelectedBuildingCard({
             rel="noreferrer noopener"
             style={{ color: '#9ec5fe', textDecoration: 'none' }}
           >
-            View on 3D Warehouse ↗
+            {entry.source === 'authored' ? 'Source' : 'View on 3D Warehouse'} ↗
           </a>
           <span style={{ opacity: 0.5 }}> · </span>
           <Link

@@ -1,0 +1,4 @@
+{
+  "_readme": "Models we built ourselves. Each needs slug, file (a .glb committed in public/twins/chatt/models/), title, creator, url, licence, neighborhood, hideBuildingIds, and either survey {x,y,z} or lat and lon (optional yawDeg, replaces). The slug must differ from every imported slug. See docs/twins/chatt-historic-rebuild.md.",
+  "models": []
+}
