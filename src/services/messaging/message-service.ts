@@ -429,7 +429,13 @@ export class MessageService {
           queued: false, // Not queued (successful send)
         };
       } catch (sendError) {
-        // Online but send failed - queue with retry
+        // Online but send failed - queue with retry. Say why: the queue hides
+        // the failure from the sender, so this is the only trace of it.
+        logger.warn('Live send failed; message queued', {
+          conversationId: input.conversation_id,
+          error:
+            sendError instanceof Error ? sendError.message : String(sendError),
+        });
         const messageId = crypto.randomUUID();
         await offlineQueueService.queueMessage({
           id: messageId,
