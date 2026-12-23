@@ -183,7 +183,7 @@
         [-85.3078671, 35.0447741],
         [-85.3092695, 35.0453046]
       ],
-      "source": "Curbs, road, sidewalks, block ground, lights and neighbouring buildings measured from USGS 3DEP LiDAR (public domain), City of Chattanooga road edges, OpenStreetMap (ODbL), aerial and street photos; no photo pixels are in the file. Road paint colours follow the photos; its pattern is a stand-in, not the real mural. Walls no photo shows, and all walls of the two far buildings, carry no windows. Trees, manholes, white posts and planting beds are left out until they are measured on site."
+      "source": "Curbs, road, sidewalks, block ground, lights and neighbouring buildings measured from USGS 3DEP LiDAR (public domain), City of Chattanooga road edges, OpenStreetMap (ODbL), aerial and street photos; no photo pixels are in the file. Road paint colours follow the photos; its pattern is a stand-in, not the real mural. Walls no photo shows, and all walls of the two far buildings, carry no windows. The wall colours of those two (Solomon Federal Building, Edney Building) are not sourced: quiet stone and brick tones stand in. Trees, manholes, white posts and planting beds are left out until they are measured on site."
     },
     "source": "Walls and roof heights from USGS 3DEP LiDAR (public domain). Windows, doors, stone and brick modelled by hand, measured from Mapillary street photos by jarielj (CC BY-SA); no photo pixels are in the file. No Google or 3D Warehouse content."
   },

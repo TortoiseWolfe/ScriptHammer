@@ -36,6 +36,20 @@ export const VENUE_FORWARD_AXIS = 'X' as const;
  */
 export const VENUE_SKY_LIGHT = [0.5, 0, 0, 0, 0, 0, 0, 0, 0] as const;
 
+/**
+ * The 4% of light any plain surface reflects, added back by hand.
+ *
+ * Cesium's tone mapping (czm_pbrNeutralTonemapping) SUBTRACTS up to this much
+ * from every channel, to cancel the reflection its sky map normally adds. The
+ * sky map is off here (see the loader), so nothing cancelled it: greys passed
+ * and dark colours lost their weaker channels. Brick filed as #8f4b3a drew as
+ * #612610, and tan plaster drew as mustard.
+ */
+export const VENUE_SURFACE_SHEEN = 0.04;
+export const VENUE_SHEEN_SHADER = `void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  material.emissive += vec3(${VENUE_SURFACE_SHEEN});
+}`;
+
 const DEG = Math.PI / 180;
 
 export interface VenuePlacement {

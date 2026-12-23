@@ -30,6 +30,7 @@ import {
   venuePlacement,
   withoutHidden,
   VENUE_FORWARD_AXIS,
+  VENUE_SHEEN_SHADER,
   VENUE_SKY_LIGHT,
 } from './venue';
 import { fetchLiveBuildings, atlasBoxFor } from './overpass';
@@ -48,6 +49,7 @@ import {
   classify,
   unbucketedLadderTypes,
   DEFAULT_COLOR_BY,
+  defaultColorBy,
   type AtlasBuilding,
   type ColorBy,
 } from './buildings';
@@ -92,6 +94,7 @@ const COLOR_MODES: { id: ColorBy; label: string }[] = [
   { id: 'provenance', label: 'source' },
   { id: 'type', label: 'type' },
   { id: 'height', label: 'height' },
+  { id: 'surface', label: 'surface' },
 ];
 
 export default function AtlasViewer({ slug }: { slug: string }) {
@@ -349,6 +352,10 @@ export default function AtlasViewer({ slug }: { slug: string }) {
           tour: tourRef,
           venue: venueProbe,
         };
+        colorByRef.current = defaultColorBy(
+          manifest.site.venueModel?.street != null
+        );
+        setColorBy(colorByRef.current);
         primRef.current = addBuildings(
           viewer,
           shown(placed),
@@ -571,6 +578,9 @@ export default function AtlasViewer({ slug }: { slug: string }) {
               model.environmentMapManager.enabled = false;
               model.imageBasedLighting.sphericalHarmonicCoefficients =
                 VENUE_SKY_LIGHT.map((c) => new Cesium.Cartesian3(c, c, c));
+              model.customShader = new Cesium.CustomShader({
+                fragmentShaderText: VENUE_SHEEN_SHADER,
+              });
               // Hide the OSM outlines only once the model is really there,
               // then redraw the buildings without them.
               model.readyEvent.addEventListener(() => {

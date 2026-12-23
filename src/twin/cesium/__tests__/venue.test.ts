@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import {
+  VENUE_SHEEN_SHADER,
+  VENUE_SURFACE_SHEEN,
   VENUE_FORWARD_AXIS,
   glbPointToLonLat,
   venueHeadingRad,
@@ -223,7 +225,7 @@ describe('the shipped chatt venue (config, manifest, GLB agree)', () => {
     expect(street.file).toBe('venue/lupton-street.glb');
     const glb = read(`public/twins/chatt/${street.file}`);
     expect(createHash('sha256').update(glb).digest('hex')).toBe(
-      '2712a3345a05c023e61e3b0c27624b63214626ceeb27adef58bd4b211e3342ab'
+      'a54f354f6c71919f0ddfebfc1c1817e662e0c7bedd0f47842f8f31e647f89705'
     );
     const gltf = JSON.parse(
       glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')
@@ -500,6 +502,32 @@ describe('the Lupton tour stop', () => {
     expect(b).not.toMatch(/\bfloors?\b|\bstor(?:y|ies)\b|\blevels?\b/i);
     expect(b).not.toMatch(
       /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i
+    );
+  });
+});
+
+describe('the venue models keep their own colours', () => {
+  // czm_pbrNeutralTonemapping below its compression knee, which is where every
+  // wall in these files sits.
+  const toneMap = (c: number[]) => {
+    const x = Math.min(...c);
+    const offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    return c.map((v) => v - offset);
+  };
+  // red brick, #8f4b3a, linear, in 60% light
+  const lit = [0.274, 0.07, 0.042].map((v) => v * 0.6);
+  const redness = (c: number[]) => c[0] / c[1];
+
+  it('draws red brick as the red it is, not a more vivid one', () => {
+    const drawn = toneMap(lit.map((v) => v + VENUE_SURFACE_SHEEN));
+    drawn.forEach((v, i) => expect(Math.abs(v - lit[i])).toBeLessThan(0.01));
+  });
+  it('would NOT without the sheen', () => {
+    expect(redness(toneMap(lit))).toBeGreaterThan(redness(lit) * 1.5);
+  });
+  it('hands the shader the same number', () => {
+    expect(VENUE_SHEEN_SHADER).toContain(
+      `material.emissive += vec3(${VENUE_SURFACE_SHEEN})`
     );
   });
 });
