@@ -79,18 +79,8 @@ export async function cleanupStaleScripthammerUsers(
   };
 
   // 1. List all auth users; filter to the scripthammer.test domain.
-  const { data: listData, error: listError } =
-    await client.auth.admin.listUsers({ perPage: 1000 });
-  if (listError) {
-    logger.warn('Cleanup-stale: listUsers failed', {
-      error: listError.message,
-    });
-    return summary;
-  }
-  const users = (listData?.users ?? []).filter(
-    (u: { id: string; email?: string }) =>
-      typeof u.email === 'string' && u.email.endsWith(SCRIPTHAMMER_TEST_DOMAIN)
-  );
+  const all = await listAllUsers(client, logger, summary);
+  const users = all.filter((u) => u.email?.endsWith(SCRIPTHAMMER_TEST_DOMAIN));
   if (users.length === 0) return summary;
 
   // 2. For each user, walk the FK chain. Order matters: leaves of the FK
@@ -100,6 +90,37 @@ export async function cleanupStaleScripthammerUsers(
   }
 
   return summary;
+}
+
+/**
+ * Every auth user, page by page. `listUsers` silently caps a page, so a single
+ * call would leave accounts behind and quietly under-report (#197, #1631 — the
+ * same trap that made "find a user" break past 50).
+ *
+ * A failed page is logged and counted, and the pages already read are returned.
+ */
+async function listAllUsers(
+  client: SupabaseClient,
+  logger: Logger,
+  summary: CleanupSummary
+): Promise<{ id: string; email?: string; created_at?: string }[]> {
+  const all: { id: string; email?: string; created_at?: string }[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await client.auth.admin.listUsers({
+      page,
+      perPage: 200,
+    });
+    if (error) {
+      logger.warn('Sweep: listUsers failed', { page, error: error.message });
+      summary.errorsLogged++;
+      break;
+    }
+    const batch = data?.users ?? [];
+    if (batch.length === 0) break;
+    all.push(...batch);
+    if (batch.length < 200) break;
+  }
+  return all;
 }
 
 /**
@@ -313,25 +334,7 @@ export async function sweepOrphanedE2EUsers(
   };
   const allowlist = buildAllowlist(env);
 
-  // Paginate. listUsers silently caps a page, so a single call would leave
-  // orphans behind and quietly under-report (#197 — the same trap that made
-  // "find a user" break past 50).
-  const all: { id: string; email?: string; created_at?: string }[] = [];
-  for (let page = 1; page <= 50; page++) {
-    const { data, error } = await client.auth.admin.listUsers({
-      page,
-      perPage: 200,
-    });
-    if (error) {
-      logger.warn('Sweep: listUsers failed', { page, error: error.message });
-      summary.errorsLogged++;
-      break;
-    }
-    const batch = data?.users ?? [];
-    if (batch.length === 0) break;
-    all.push(...batch);
-    if (batch.length < 200) break;
-  }
+  const all = await listAllUsers(client, logger, summary);
 
   for (const user of all) {
     const email = user.email?.trim().toLowerCase();
