@@ -487,26 +487,29 @@ describe('the Lupton tour stop', () => {
     expect(stop.target?.id).toBe(LUPTON_WAY);
     expect(stop.target?.rule).toBe('lidar');
   });
-  it('keeps the camera above the ground and the aim point on it', () => {
+  it('looks across at the front from below the roof line', () => {
     const w = manifest.site.tour!.find((t) => t.name === 'Lupton Building')!;
     const geoid = manifest.geoidOffsetM ?? 0;
     const groundAt = (x: number, z: number) =>
       elevationAt(fine, manifest, x, z) + geoid;
-    expect(stop.heightM - groundAt(w.pos[0], w.pos[2])).toBeGreaterThan(60);
+    const eyeAbove = stop.heightM - groundAt(w.pos[0], w.pos[2]);
+    expect(eyeAbove).toBeGreaterThan(0);
+    // the roof is about 29 m above the door: stay well under it
+    expect(eyeAbove).toBeLessThan(15);
     const lookAbove =
       enuYToEllipsoidalM(manifest, fine, w.look[1]) -
       groundAt(w.look[0], w.look[2]);
     expect(lookAbove).toBeGreaterThan(0);
     expect(lookAbove).toBeLessThan(30);
-    // looks down at the building, not across it
-    expect(stop.pitchRad).toBeLessThan(-0.3);
+    // across at the facade, not down on the roof
+    expect(Math.abs(stop.pitchRad)).toBeLessThan(0.3);
   });
-  it('says only what is known: address, suite, built-about, no floor count or event date', () => {
+  it('says only what is known: address, suite, year built, no floor count or event date', () => {
     const b = stop.blurb;
     expect(b).toContain('1010 Georgia Ave');
     expect(b).toContain('Suite 300');
     expect(b).toContain('The Enterprise Center');
-    expect(b).toMatch(/about 1910/);
+    expect(b).toMatch(/completed in 1910/);
     expect(b).not.toMatch(/\bfloors?\b|\bstor(?:y|ies)\b|\blevels?\b/i);
     expect(b).not.toMatch(
       /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i
