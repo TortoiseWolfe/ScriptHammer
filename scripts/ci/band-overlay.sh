@@ -32,6 +32,10 @@ if [ ! -d "$work/band/overlay" ]; then
   exit 1
 fi
 
+# A post dated in the future stays out of this build, pictures included, so posts can be merged
+# ahead of time and still appear one at a time.
+node scripts/ci/hold-future-band-posts.mjs "$work/band/overlay"
+
 cp -a "$work/band/overlay/." .
 
 # The blog index (src/lib/blog/blog-data.json) is tracked and built from public/blog, and this

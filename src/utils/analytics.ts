@@ -6,6 +6,7 @@
 import type { GA4ConsentState, GtagFunction } from '@/types/analytics.types';
 import analyticsDebugger from './analytics-debug';
 import { isKidSafeLocation } from '@/lib/privacy/kid-safe-routes';
+import { scrubString } from '@/lib/monitoring/scrub';
 
 /**
  * Extended window type for analytics
@@ -19,6 +20,22 @@ type WindowWithAnalytics = typeof globalThis & {
  * GA4 Measurement ID from environment
  */
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+
+/**
+ * Whether Google's opt-out flag (`ga-disable-<ID>`) is set.
+ *
+ * `window.gtag` stays defined after a visitor withdraws consent, so its presence
+ * is not permission to send. `GoogleAnalytics.tsx` sets the flag from the current
+ * consent and route. The stored consent is not read here: it is saved after that
+ * component's effects run, so the first page view after accepting would be lost.
+ */
+function isOptedOut(): boolean {
+  return (
+    (window as unknown as Record<string, unknown>)[
+      `ga-disable-${GA_MEASUREMENT_ID}`
+    ] === true
+  );
+}
 
 /**
  * Initialize Google Analytics with consent mode
@@ -96,7 +113,12 @@ export function trackEvent(
   value?: number,
   customParameters?: Record<string, unknown>
 ): void {
-  if (typeof window === 'undefined' || !window.gtag || isKidSafeLocation()) {
+  if (
+    typeof window === 'undefined' ||
+    !window.gtag ||
+    isKidSafeLocation() ||
+    isOptedOut()
+  ) {
     return;
   }
 
@@ -122,7 +144,12 @@ export function trackPageView(
   title?: string,
   location?: string
 ): void {
-  if (typeof window === 'undefined' || !window.gtag || isKidSafeLocation()) {
+  if (
+    typeof window === 'undefined' ||
+    !window.gtag ||
+    isKidSafeLocation() ||
+    isOptedOut()
+  ) {
     return;
   }
 
@@ -142,7 +169,8 @@ export function isAnalyticsEnabled(): boolean {
     typeof window !== 'undefined' &&
     'gtag' in window &&
     GA_MEASUREMENT_ID &&
-    !isKidSafeLocation()
+    !isKidSafeLocation() &&
+    !isOptedOut()
   );
 }
 
@@ -188,7 +216,8 @@ export function trackError(description: string, fatal: boolean = false): void {
   }
 
   window.gtag('event', 'exception', {
-    description: description,
+    // Error messages can quote an email address or a session token.
+    description: scrubString(description),
     fatal: fatal,
   });
 }
