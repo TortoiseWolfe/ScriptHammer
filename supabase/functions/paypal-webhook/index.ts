@@ -124,40 +124,23 @@ serve(async (req) => {
       switch (event.event_type) {
         case 'PAYMENT.CAPTURE.COMPLETED':
         case 'PAYMENT.SALE.COMPLETED':
-          processResult = await handlePaymentCompleted(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handlePaymentCompleted(supabase, event);
           break;
         case 'PAYMENT.CAPTURE.DENIED':
-          processResult = await handlePaymentDenied(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handlePaymentDenied(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.CREATED':
         case 'BILLING.SUBSCRIPTION.ACTIVATED':
         case 'BILLING.SUBSCRIPTION.UPDATED':
-          processResult = await handleSubscriptionEvent(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handleSubscriptionEvent(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.CANCELLED':
-          processResult = await handleSubscriptionCancelled(
-            supabase,
-            event,
-            webhookEvent.id
-          );
+          processResult = await handleSubscriptionCancelled(supabase, event);
           break;
         case 'BILLING.SUBSCRIPTION.PAYMENT.FAILED':
           processResult = await handleSubscriptionPaymentFailed(
             supabase,
-            event,
-            webhookEvent.id
+            event
           );
           break;
         default:
@@ -260,8 +243,7 @@ async function verifyPayPalSignature(params: any): Promise<boolean> {
 
 async function handlePaymentCompleted(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   // A PayPal Invoicing capture carries `INV2-...` here, and other integrations on the merchant
@@ -439,8 +421,7 @@ async function handlePaymentCompleted(
  */
 async function handlePaymentDenied(
   supabase: any,
-  event: any,
-  _webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   // Same intent resolution as handlePaymentCompleted
@@ -518,8 +499,7 @@ async function handlePaymentDenied(
 
 async function handleSubscriptionEvent(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
 
@@ -626,8 +606,7 @@ async function handleSubscriptionEvent(
 
 async function handleSubscriptionCancelled(
   supabase: any,
-  event: any,
-  webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
 
@@ -685,8 +664,7 @@ async function handleSubscriptionCancelled(
  */
 async function handleSubscriptionPaymentFailed(
   supabase: any,
-  event: any,
-  _webhookEventId: string
+  event: any
 ): Promise<WebhookHandlerResult> {
   const resource = event.resource;
   const providerSubId = resource.id;
