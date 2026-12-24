@@ -41,9 +41,11 @@ export default function GoogleAnalytics() {
     if (!GA_MEASUREMENT_ID) return;
 
     // Google's documented opt-out flag: stops a loaded gtag.js sending anything.
+    // Set on withdrawal too, because unmounting the <Script> does not unload it.
+    // The send functions in utils/analytics read the same flag (#1604).
     (window as unknown as Record<string, unknown>)[
       `ga-disable-${GA_MEASUREMENT_ID}`
-    ] = kidSafe;
+    ] = kidSafe || !consent.analytics;
 
     if (kidSafe) {
       updateGAConsent(false);
