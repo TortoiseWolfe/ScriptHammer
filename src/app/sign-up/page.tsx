@@ -5,28 +5,15 @@ import SignUpForm from '@/components/auth/SignUpForm';
 import OAuthButtons from '@/components/auth/OAuthButtons';
 import Link from 'next/link';
 import { getInternalUrl } from '@/config/project.config';
-
-function isSafeRedirectUrl(url: string): boolean {
-  if (!url || !url.startsWith('/')) return false;
-  if (url.startsWith('//')) return false;
-  try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
+import { safeReturnUrl } from '@/utils/safe-return-url';
 
 export default function SignUpPage() {
   const [returnUrl, setReturnUrl] = useState('/profile');
 
   useEffect(() => {
     // Read query params client-side for static export compatibility
-    const params = new URLSearchParams(window.location.search);
-    const url = params.get('returnUrl');
-    if (url && isSafeRedirectUrl(decodeURIComponent(url))) {
-      setReturnUrl(url);
-    }
+    const url = safeReturnUrl(window.location.search, window.location.origin);
+    if (url) setReturnUrl(url);
   }, []);
 
   return (

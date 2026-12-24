@@ -6,17 +6,7 @@ import OAuthButtons from '@/components/auth/OAuthButtons';
 import { LayeredScriptHammerLogo } from '@/components/atomic/SpinningLogo';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-
-function isSafeRedirectUrl(url: string): boolean {
-  if (!url || !url.startsWith('/')) return false;
-  if (url.startsWith('//')) return false;
-  try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
+import { safeReturnUrl } from '@/utils/safe-return-url';
 
 /**
  * Three claims the design puts on the left panel. Every one is backed by
@@ -49,11 +39,8 @@ export default function SignInPage() {
 
   useEffect(() => {
     // Read query params client-side for static export compatibility
-    const params = new URLSearchParams(window.location.search);
-    const url = params.get('returnUrl');
-    if (url && isSafeRedirectUrl(decodeURIComponent(url))) {
-      setReturnUrl(url);
-    }
+    const url = safeReturnUrl(window.location.search, window.location.origin);
+    if (url) setReturnUrl(url);
     setMounted(true);
   }, []);
 
@@ -159,7 +146,7 @@ export default function SignInPage() {
           <SignInForm
             onSuccess={() => {
               if (!mounted) return;
-              router.push(decodeURIComponent(returnUrl));
+              router.push(returnUrl);
             }}
           />
 
