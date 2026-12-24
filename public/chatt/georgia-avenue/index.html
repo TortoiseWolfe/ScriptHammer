@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Walk Georgia Avenue</title>
+<meta name="description" content="Walk the block outside the Lupton Building in your browser. A 3D model of the outside, measured from open laser surveys and open-license photos.">
+<link rel="canonical" href="https://scripthammer.com/chatt/georgia-avenue/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Walk Georgia Avenue in downtown Chattanooga">
+<meta property="og:description" content="Walk the block outside the Lupton Building in your browser. A 3D model of the outside, measured from open laser surveys and open-license photos.">
+<meta property="og:url" content="https://scripthammer.com/chatt/georgia-avenue/">
+<meta property="og:image" content="https://scripthammer.com/chatt/georgia-avenue/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The front door of the Lupton Building, drawn from the 3D model.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#15171a;--ink:#efe9db;--soft:#b9b3a5;--stone:#cdbf9f;--edge:#ffffff26}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}
+h1{font:600 clamp(30px,6vw,50px)/1.05 Cinzel,Georgia,serif;margin:0 0 12px}
+h2{font:600 22px/1.2 Cinzel,Georgia,serif;margin:0}
+p{margin:0 0 14px;max-width:60ch}
+button{font:600 16px/1.2 "Source Sans 3",system-ui,sans-serif;color:var(--ink);background:#15171ad9;border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#2a2d31}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--stone);outline-offset:2px}
+#start{position:fixed;inset:0;display:flex;align-items:flex-end;background:linear-gradient(#15171a22,#15171acc 45%,#15171af5);padding:24px clamp(16px,5vw,64px) clamp(20px,6vh,64px);overflow-y:auto}
+#start>div{max-width:680px;width:100%;margin-top:auto}
+#go{background:var(--stone);color:#1b1a16;border:0;font-size:18px;min-height:52px;padding:0 28px}
+#go:hover{background:#dfd3b6}#go:disabled{background:#4b4a46;color:#d8d3c6;cursor:default}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0 0 18px}dt{font-weight:600;color:var(--stone)}dd{margin:0}
+.bar{height:6px;border-radius:3px;background:#ffffff22;margin:0 0 16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--stone)}
+#top{position:fixed;top:12px;inset-inline:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}#top>*{pointer-events:auto}
+#say{position:fixed;inset-inline:0;top:72px;text-align:center;pointer-events:none;transition:opacity .4s;opacity:0}#say span{display:inline-block;background:#15171ad9;border-radius:8px;padding:8px 14px;max-width:calc(100vw - 32px)}
+#stick{position:fixed;left:24px;bottom:32px;width:124px;height:124px;border-radius:50%;background:#15171a66;border:2px solid #ffffff59;pointer-events:none}
+#stick i{position:absolute;left:34px;top:34px;width:52px;height:52px;border-radius:50%;background:#efe9dbcc}
+[hidden]{display:none!important}
+dialog{color:var(--ink);background:#1d2024;border:1px solid var(--edge);border-radius:12px;padding:0;width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:#000a}
+dialog header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;position:sticky;top:0;background:#1d2024;border-bottom:1px solid var(--edge)}
+dialog section{padding:16px 20px;-webkit-user-select:text;user-select:text}dialog ul{margin:0 0 16px;padding-left:20px}dialog li{margin-bottom:6px;overflow-wrap:anywhere}dialog a{color:var(--stone)}dialog h3{font-size:17px;margin:0 0 8px}
+@media(max-width:600px){dl{font-size:15px}#top button{padding:0 11px;font-size:15px}}
+</style></head><body>
+<canvas id="view" tabindex="0" aria-label="Street view of Georgia Avenue. W, A, S and D or the arrow keys walk."></canvas>
+<nav id="top" hidden><button id="b-door">Front door</button><button id="b-tenth">10th Street</button><button id="b-market">Market Street</button><button id="b-help">Help</button><button id="b-cred">Credits</button></nav>
+<div id="say" role="status"><span></span></div>
+<div id="stick" hidden><i></i></div>
+<div id="start"><div>
+<h1>Walk Georgia Avenue</h1>
+<p>Stand outside the Lupton Building in downtown Chattanooga and walk the whole block. It is a 3D model of the outside, measured from open laser surveys and open-license photos.</p>
+<dl id="keys"></dl>
+<div class="bar"><i id="fill"></i></div>
+<button id="go" disabled>Loading the street</button> <button id="c2">Credits</button>
+</div></div>
+<dialog id="help"><header><h2>How to walk</h2><button data-x>Close</button></header><section><dl id="keys2"></dl><p>The doors are closed, and walls, planters and lamps stop you. The walk ends at the edge of the block.</p><h3>What is still rough</h3><ul><li>Walls that no open photo shows are plain. Most buildings away from the block have no windows yet.</li><li>Lawns, streets and parking lots beyond the block come from a 2021 aerial photo, so they blur up close.</li><li>There are no trees, people or cars.</li></ul></section></dialog>
+<dialog id="cred"><header><h2>Credits</h2><button data-x>Close</button></header><section>
+<ul><li>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Microsoft Buildings, ODbL.</li><li>Shapes and heights: USGS 3D Elevation Program, public domain.</li><li>Lawns, roof colors and the ground picture beyond the block: USDA NAIP 2021, public domain.</li><li>3D drawing: three.js, MIT license.</li></ul>
+<h3>Buildings around the Lupton</h3><ul>
+<li>Red-brick wall on Georgia Avenue: measured from a Mapillary photo by jarielj, CC BY-SA 4.0.</li><li>EPB: photo by Harrison Keely, CC BY 4.0.</li><li>TVA: photo by Scott Dexter, CC BY-SA 2.0.</li><li>Solomon Building: photos by Carol M. Highsmith, Library of Congress, public domain, and by Ɱ, CC BY-SA 4.0. The second also gave the road and sidewalk color and the Volunteer's south windows.</li><li>Volunteer's Georgia Avenue windows and the Miller Park stage: photo by kjarrett, CC BY 2.0.</li><li>Edney wall color: photo by Dclemens1971, CC BY 4.0.</li><li>Patten Towers and north building wall color: photo "Downtown chattanooga" by Thomsonmg2000, CC0.</li></ul>
+<h3>Photos that gave colors and openings downtown</h3><p>Measurements and colors were read from these. No photo of a building is in the model.</p><ul id="photos"></ul></section></dialog>
+<script src="three-0.170.0.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), T=window.THREE, touch=matchMedia('(pointer:coarse)').matches, small=touch||Math.min(innerWidth,innerHeight)<600;
+const rows=touch?[['Left thumb','drag to walk'],['Right thumb','drag to look around']]:[['W A S D or arrows','walk'],['Mouse','look around (click the street first, Esc lets go)'],['Q and E','turn'],['Shift','walk faster']];
+for(const k of ['keys','keys2'])for(const [a,b] of rows){const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=a;d.textContent=b;$(k).append(t,d)}
+const PHOTOS=[["Chattanooga Bank Building and SunTrust Bank Building from Broad Street, Chattanooga, TN", "Aaron Gustafson, CC BY-SA 2.0, 2009-01-19"], ["ReadHouseChattanooga", "Andrew Jameson, CC BY-SA 3.0, 2010-04-17"], ["TVA Building II from W 12th St and Broad St, Chattanooga, TN", "Brent Moore, CC BY 2.0, 14 March 2005"], ["Exterior. The Joel Solomon Federal Building and U.S. Courthouse, Chattanooga, Tennessee LCCN2014630060", "Carol M. Highsmith, Public domain, 2013-11-20"], ["Chattanooga cityscape from Lookout", "Dclemens1971, CC BY 4.0, 19 March 2026"], ["736 Market Street and Heritage Hamilton Apartments, Chattanooga", "Dclemens1971, CC BY 4.0, 2024-04-19"], ["The longtime headquarters of the Chattanooga Times Free Press newspaper at 400 E. 11th St. in Chattanooga", "Harrison Keely, CC BY 4.0, 2 October 2026"], ["EPB headquarters in Chattanooga pictured on Jan. 17, 2015", "Harrison Keely, CC BY 4.0, 2015-01-17"], ["Bank of America building in Chattanooga, Tennessee", "Harrison Keely, CC BY 4.0, 2026-10-02"], ["Chattanooga Times Free Press office", "Harrison Keely, Public domain, 12 October 2010"], ["Downtown Chattanooga Historic District5 NRHP 100005387 Hamilton County, TN", "Jon Roanhaus, CC BY-SA 4.0, 04/28/2025"], ["SOUTHEAST SIDE - Customs House and Post Office, Eleventh Street, Chattanooga, Hamilton County, TN HABS TENN,33", "Library of Congress HABS via Wikimedia Commons, public domain"], ["NORTHWEST SIDE FROM WEST - Customs House and Post Office, Eleventh Street, Chattanooga, Hamilton County, TN HA", "Library of Congress HABS via Wikimedia Commons, public domain"], ["Street photo", "Mapillary, jarielj, CC BY-SA 4.0, 2026"], ["National Register photos", "National Park Service (National Register photos), public record, black and white, 1979"], ["SOUTHWEST FRONT - Customs House and Post Office, Eleventh Street, Chattanooga, Hamilton County, TN HABS TENN,3", "Library of Congress HABS, public domain"], ["TVA Building I, NE corner, Chattanooga, TN", "Scott Dexter, CC BY-SA 2.0, 2009-03-04"], ["TVA Building II, SE corner, Chattanooga, TN", "Scott Dexter, CC BY-SA 2.0, 4 March 2009"], ["TVA and Chattanooga Marriott Downtown", "Scott Dexter, CC BY-SA 2.0, 4 March 2009"], ["Street photo", "Shannon McGee (ShanMcG213), CC BY-SA 2.0, August 23, 2014"], ["Downtown chattanooga", "Thomsonmg2000, CC0 1.0, 2012"], ["The Chattanooga State Office Building pictured on Jan. 17, 2015", "Wikimedia Commons, CC BY 4.0, 2015"], ["Unum's headquarters in Chattanooga, Tennessee", "Wikimedia Commons, CC BY 4.0, 2023"], ["RepublicCentreTN", "King airaglub, via Wikimedia Commons, CC BY 4.0, 2024"], ["Liberty Tower and Republic Centre", "Wikimedia Commons, CC BY 4.0, 2024"], ["Truist Tower 736 Market Street and Heritage Hamilton Apartments, Chattanooga (cropped)", "Wikimedia Commons, CC BY 4.0, 2024"], ["736 Market Street and Heritage Hamilton Apartments, Chattanooga (cropped)", "Wikimedia Commons, CC BY 4.0, 2024"], ["Republic Centre, West Village parking garage, and Tallan Financial Center, Chattanooga, TN", "Wikimedia Commons, CC BY-SA 2.0, 2012"], ["Hunter Museum of Art overlooking the Tennessee River, Chattanooga, Tennessee (48183582527)", "Wikimedia Commons, CC BY-SA 2.0, 2019"], ["MillerBrosDepartmentStoreChattanooga", "Wikimedia Commons, CC BY-SA 3.0, 2010"], ["JamesBuildingChattanooga", "Andrew Jameson, via Wikimedia Commons, CC BY-SA 3.0, 2010"], ["MaclellanBuildingChattanooga", "Andrew Jameson, via Wikimedia Commons, CC BY-SA 3.0, 2010"], ["ChattanoogaBankBuilding", "Andrew Jameson, via Wikimedia Commons, CC BY-SA 3.0, 2010"], ["SaintsPeterAndPaulCatholicChurchChattanooga", "Wikimedia Commons, CC BY-SA 3.0, 2010"], ["SoldiersAndSailorsMemorialAuditoriuminChattanooga", "Wikimedia Commons, CC BY-SA 3.0, 2010"], ["OchsBuildingChattanooga", "Andrew Jameson, via Wikimedia Commons, CC BY-SA 3.0, 2010"], ["OldPostOfficeChattanooga", "Andrew Jameson, via Wikimedia Commons, CC BY-SA 3.0, 2010"], ["First Congregational Church Chattanooga Tennessee", "Sesamehoneytart, via Wikimedia Commons, CC BY-SA 3.0, 2013"], ["Customs House in Chattanooga - panoramio", "Will Thomas, via Wikimedia Commons, CC BY-SA 3.0, 2014"], ["Chattanooga Skyline 2018", "Wikimedia Commons, CC BY-SA 4.0, 2018"], ["Basilica of Sts. Peter & Paul (Chattanooga, Tennessee) - church exterior, street level", "Wikimedia Commons, CC BY-SA 4.0, 2023"], ["Downtown Chattanooga Historic District NRHP 100005387 Hamilton County, TN", "Wikimedia Commons, CC BY-SA 4.0, 2025"], ["Downtown Chattanooga Historic District4 NRHP 100005387 Hamilton County, TN", "Jon Roanhaus, via Wikimedia Commons, CC BY-SA 4.0, 2025"], ["Soldiers and Sailors Memorial Auditorium, Chattanooga, TN, US", "Wikimedia Commons, CC BY-SA 4.0, 2026"], ["McKenzie Arena at University of Tennessee Chattanooga", "Wikimedia Commons, Public domain, 2015"], ["Exterior. The Joel Solomon Federal Building and U.S. Courthouse, Chattanooga, Tennessee LCCN2014630076", "Wikimedia Commons / Library of Congress, Carol M. Highsmith, no known restrictions on publication, 2013"], ["River Journey and Ocean Journey", "Womump, CC BY-SA 4.0, 14 December 2015"], ["Street photo", "kjarrett, CC BY 2.0, 2019-06-15"], ["TN Aquarium", "Ɱ, CC BY-SA 4.0, 27 March 2019"], ["Chattanooga Public Library", "Ɱ, CC BY-SA 4.0, Taken on 14 April 2019"], ["Solomon Building 02", "Ɱ (Commons user), CC BY-SA 4.0, 2019-04-14"]];
+for(const [t,w] of PHOTOS){const l=document.createElement('li');l.textContent=t+': '+w;$('photos').append(l)}
+for(const [b,d] of [['b-help','help'],['b-cred','cred'],['c2','cred']])$(b).onclick=()=>{if(document.pointerLockElement)document.exitPointerLock();keys.clear();$(d).showModal()};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{b.closest('dialog').close();$('view').focus()});
+const keys=new Set(); let sayT=0;
+const say=s=>{$('say').firstElementChild.textContent=s;$('say').style.opacity=1;clearTimeout(sayT);sayT=setTimeout(()=>$('say').style.opacity=0,2600)};
+
+// spots: where you stand (x, z) and what you look at (x, y, z). Metres, x east, z south
+const SPOTS={door:[[45.0,-88.7],[54.0,3.0,-88.46]],tenth:[[60.5,-133],[52,6,-92]],market:[[20.5,-62],[50,9,-90]]};
+const CORE=['lupton-outside.json','street-ground.json','street-red-brick.json','street-north-building.json','street-patten-towers.json','block-neighbors.json'];
+const NEAR=['r07c03.json','r07c02.json','r06c02.json','r06c03.json'], FAR=['r05c03.json','r05c02.json','r06c04.json','r07c04.json','r08c02.json','r08c03.json','r07c01.json','r06c01.json','r05c04.json','r05c01.json','r08c04.json','r08c01.json'];
+const SIZE={"model/r07c04.json": 399969, "model/r07c02.json": 442705, "model/block-neighbors.json": 252853, "model/r06c02.json": 534685, "model/lupton-outside.json": 342145, "model/r08c02.json": 556765, "model/r08c04.json": 1029057, "model/r07c01.json": 418721, "model/r05c03.json": 1150865, "model/r05c01.json": 1217933, "model/street-north-building.json": 387821, "model/street-red-brick.json": 955629, "model/street-ground.json": 1479029, "model/r06c03.json": 790977, "model/r05c04.json": 1026677, "model/r06c01.json": 680465, "model/r05c02.json": 966301, "model/r06c04.json": 652725, "model/r07c03.json": 1095917, "model/r08c01.json": 1730005, "model/r08c03.json": 435889, "model/street-patten-towers.json": 963729, "walk.json": 697034};
+
+const cv=$('view'); let R;
+try{R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'})}catch(e){$('go').textContent='This browser cannot draw 3D';throw e}
+R.outputColorSpace=T.SRGBColorSpace; R.toneMapping=T.NeutralToneMapping; R.toneMappingExposure=1; R.shadowMap.enabled=true; R.shadowMap.type=T.PCFSoftShadowMap; R.shadowMap.autoUpdate=false;
+const S=new T.Scene(), cam=new T.PerspectiveCamera(62,1,.12,2600); cam.rotation.order='YXZ';
+const HAZE=new T.Color('#c3cfdb'); S.fog=new T.Fog(HAZE,170,small?560:900);
+const skyMat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{a:{value:new T.Color('#5f88b4')},b:{value:HAZE}},vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;uniform vec3 a,b;void main(){float h=normalize(p).y;gl_FragColor=vec4(mix(b,a,pow(clamp(h,0.,1.),.55)),1.);\n#include <colorspace_fragment>\n}'});
+const sky=new T.Mesh(new T.SphereGeometry(2000,24,16),skyMat); sky.frustumCulled=false; S.add(sky);
+{const e=new T.Scene(),g=new T.Mesh(new T.SphereGeometry(50,24,16),new T.ShaderMaterial({side:T.BackSide,vertexShader:skyMat.vertexShader,fragmentShader:'varying vec3 p;void main(){float h=normalize(p).y;vec3 u=mix(vec3(.62,.63,.64),vec3(.33,.355,.385),pow(clamp(h,0.,1.),.5));gl_FragColor=vec4(h<0.?vec3(.17,.165,.155):u,1.);}'}));e.add(g);const p=new T.PMREMGenerator(R);S.environment=p.fromScene(e,.02).texture;S.environmentIntensity=.95;p.dispose()}
+const sun=new T.DirectionalLight('#fff1dc',2.9); sun.position.set(48-212,238,-78+30); sun.target.position.set(48,0,-78); sun.castShadow=true;
+const m=small?2048:4096; sun.shadow.mapSize.set(m,m); Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:60,far:560}); S.add(new T.HemisphereLight('#f5f1ea','#aaa195',.55)); sun.shadow.bias=-.0004; sun.shadow.normalBias=.06; S.add(sun,sun.target);
+
+let dirty=true, W=null;
+const size=()=>{const w=innerWidth,h=innerHeight;R.setPixelRatio(Math.min(devicePixelRatio||1,small?1.6:2));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?74:60;cam.updateProjectionMatrix();dirty=true};
+addEventListener('resize',size); size();
+
+// loading, with real progress
+const total=['walk.json',...CORE.map(f=>'model/'+f)].reduce((s,f)=>s+(SIZE[f]||0),0); let got=0, lost=false;
+async function bytes(f,count){const r=await fetch(f);if(!r.ok)throw Error(f+' '+r.status);if(!r.body||!count)return r.arrayBuffer();const c=[],rd=r.body.getReader();let n=0;for(;;){const {done,value}=await rd.read();if(done)break;c.push(value);n+=value.length;got+=value.length;const q=Math.min(1,got/total);$('fill').style.width=q*100+'%';if(!lost)$('go').textContent='Loading the street, '+(got/1e6).toFixed(1)+' of '+(total/1e6).toFixed(1)+' MB'}const o=new Uint8Array(n);let i=0;for(const x of c){o.set(x,i);i+=x.length}return o.buffer}
+const L=new T.GLTFLoader(); L.register(p=>{p.textureLoader=new T.TextureLoader();return {name:'plain_pictures'}});   // pictures through <img>, which works in every viewer
+const aniso=Math.min(small?4:8,R.capabilities.getMaxAnisotropy());
+async function add(f,count,near){
+  const g=(await L.parseAsync(plain(await bytes('model/'+f,count)),'')).scene;
+  if(f.startsWith('street-'))g.position.y=.10;                   // the detailed street sits just over the wide ground
+  g.traverse(o=>{if(o.isMesh){o.castShadow=near;o.receiveShadow=near;const t=o.material.map;if(t&&t.magFilter!==9728)t.anisotropy=aniso;if(/^ground/.test(o.material.name))o.castShadow=false;if(o.material.name==='SH_lupton_glass'){o.material.color.setRGB(.034,.041,.049);o.material.roughness=.2}}});
+  g.updateMatrixWorld(true); g.traverse(o=>o.matrixAutoUpdate=false); S.add(g); if(near)R.shadowMap.needsUpdate=true; dirty=true}
+const plain=b=>{const s=atob(JSON.parse(new TextDecoder().decode(b)).data),o=new Uint8Array(s.length);for(let i=0;i<s.length;i++)o[i]=s.charCodeAt(i);return o.buffer};   // each file is JSON with the model as text
+async function walkmap(){const b=plain(await bytes('walk.json',true)),d=new DataView(b);const x0=d.getFloat32(0,true),z0=d.getFloat32(4,true),c=d.getFloat32(8,true),nx=d.getUint16(16,true),nz=d.getUint16(18,true),hx=d.getUint16(20,true),hz=d.getUint16(22,true);W={x0,z0,c,nx,nz,hx,hz,h:new Int16Array(b,24,hx*hz),m:new Uint8Array(b,24+2*hx*hz)}}
+const free=(x,z)=>{const i=Math.floor((x-W.x0)/W.c),k=Math.floor((z-W.z0)/W.c);if(i<0||k<0||i>=W.nx||k>=W.nz)return false;const n=k*W.nx+i;return (W.m[n>>3]>>(n&7)&1)===1};
+const ground=(x,z)=>{const c=W.c*2,u=Math.min(W.hx-1.001,Math.max(0,(x-W.x0-W.c/2)/c)),v=Math.min(W.hz-1.001,Math.max(0,(z-W.z0-W.c/2)/c)),i=u|0,k=v|0,a=u-i,b=v-k,h=W.h,w=W.hx;return ((h[k*w+i]*(1-a)+h[k*w+i+1]*a)*(1-b)+(h[k*w+w+i]*(1-a)+h[k*w+w+i+1]*a)*b)/100};
+const edge=(x,z)=>x<W.x0+2||z<W.z0+2||x>W.x0+W.nx*W.c-2||z>W.z0+W.nz*W.c-2;
+
+// you
+const me={x:0,z:0,y:0,yaw:0,pitch:0,vx:0,vz:0}, EYE=1.65; let walking=false;
+function put(k){const [[x,z],[a,b,c]]=SPOTS[k];me.x=x;me.z=z;me.y=ground(x,z);me.vx=me.vz=0;me.yaw=Math.atan2(-(a-x),-(c-z));me.pitch=Math.atan2(b-(me.y+EYE),Math.hypot(a-x,c-z));dirty=true}
+for(const k in SPOTS)$('b-'+k).onclick=()=>{put(k);cv.focus()};
+const look=(dx,dy,s)=>{me.yaw-=dx*s;me.pitch=Math.max(-1.35,Math.min(1.35,me.pitch-dy*s));dirty=true};
+const MOVE={KeyW:1,KeyA:1,KeyS:1,KeyD:1,ArrowUp:1,ArrowDown:1,ArrowLeft:1,ArrowRight:1,KeyQ:1,KeyE:1,ShiftLeft:1,ShiftRight:1};
+addEventListener('keydown',e=>{if(!walking||document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return;if(MOVE[e.code]){keys.add(e.code);if(e.code[0]==='A'||e.code[0]==='K')e.preventDefault();dirty=true}});
+addEventListener('keyup',e=>keys.delete(e.code)); addEventListener('blur',()=>keys.clear());
+const stick={id:null,x:0,y:0,ox:0,oy:0}, eyes={id:null,x:0,y:0};
+const knob=(x,y)=>{$('stick').firstElementChild.style.transform=`translate(${x}px,${y}px)`};
+cv.addEventListener('pointerdown',e=>{if(!walking)return;cv.focus();
+  if(e.pointerType==='mouse'){const q=cv.requestPointerLock?.();q?.catch?.(()=>{})}
+  if(e.pointerType!=='mouse'&&e.clientX<innerWidth*.45&&stick.id===null){stick.id=e.pointerId;stick.ox=e.clientX;stick.oy=e.clientY;$('stick').style.left=Math.max(4,e.clientX-62)+'px';$('stick').style.bottom=Math.max(4,innerHeight-e.clientY-62)+'px'}
+  else if(eyes.id===null){eyes.id=e.pointerId;eyes.x=e.clientX;eyes.y=e.clientY}
+  try{cv.setPointerCapture(e.pointerId)}catch{}});
+cv.addEventListener('pointermove',e=>{if(!walking)return;
+  if(document.pointerLockElement===cv){if(Math.abs(e.movementX)<400)look(e.movementX,e.movementY,.0021);return}
+  if(e.pointerId===stick.id){let x=e.clientX-stick.ox,y=e.clientY-stick.oy;const l=Math.hypot(x,y),q=l>46?46/l:1;x*=q;y*=q;stick.x=x/46;stick.y=y/46;knob(x,y);dirty=true}
+  else if(e.pointerId===eyes.id){look(e.clientX-eyes.x,e.clientY-eyes.y,e.pointerType==='mouse'?.0035:.0052);eyes.x=e.clientX;eyes.y=e.clientY}});
+const up=e=>{if(e.pointerId===stick.id){stick.id=null;stick.x=stick.y=0;knob(0,0);$('stick').style.left='';$('stick').style.bottom=''}if(e.pointerId===eyes.id)eyes.id=null};
+for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+let last=0, warned=0;
+function step(dt,t){const k=c=>keys.has(c)?1:0;let f=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')-stick.y,s=k('KeyD')+k('ArrowRight')-k('KeyA')-k('ArrowLeft')+stick.x;const turn=k('KeyQ')-k('KeyE');if(turn){me.yaw+=turn*1.7*dt;dirty=true}
+    const l=Math.hypot(f,s);if(l>1){f/=l;s/=l}const v=(k('ShiftLeft')||k('ShiftRight'))?6:(touch?3.4:3),sn=Math.sin(me.yaw),cs=Math.cos(me.yaw),tx=(-sn*f+cs*s)*v,tz=(-cs*f-sn*s)*v,q=1-Math.exp(-dt*10);me.vx+=(tx-me.vx)*q;me.vz+=(tz-me.vz)*q;
+    if(Math.hypot(me.vx,me.vz)>.02){const x=me.x+me.vx*dt,z=me.z+me.vz*dt;let ok=false;if(free(x,z)){me.x=x;me.z=z;ok=true}else if(free(x,me.z)){me.x=x;me.vz=0;ok=true}else if(free(me.x,z)){me.z=z;me.vx=0;ok=true}else me.vx=me.vz=0;
+      if(!ok&&edge(x+Math.sign(tx),z+Math.sign(tz))&&t-warned>4000){warned=t;say('This is the edge of the walk.')}dirty=true}else me.vx=me.vz=0;
+    const g=ground(me.x,me.z);if(Math.abs(g-me.y)>.002){me.y+=(g-me.y)*(1-Math.exp(-dt*12));dirty=true}}
+function tick(t){requestAnimationFrame(tick);const dt=Math.min(.25,(t-last)/1000||0);last=t;
+  for(let n=Math.ceil(dt/.034),i=0;i<n&&walking&&W;i++)step(dt/n,t);
+  if(!dirty)return;dirty=false;cam.position.set(me.x,me.y+EYE,me.z);cam.rotation.set(me.pitch,me.yaw,0);sky.position.copy(cam.position);R.render(S,cam)}
+
+(async()=>{try{
+  await Promise.all([walkmap(),...CORE.map(f=>add(f,true,true))]); put('door'); requestAnimationFrame(tick);
+  $('fill').style.width='100%';$('go').disabled=false;$('go').textContent='Start at the front door';$('go').focus({preventScroll:true});
+  for(const f of NEAR)await add(f,false,true); if(!small)for(const f of FAR)await add(f,false,false);
+  document.body.dataset.done='1';
+}catch(e){console.error(e);lost=true;if($('go').disabled)$('go').textContent='The street did not load. Reload the page to try again.';else say('Some of the city behind the block did not load.')}})();
+$('go').onclick=()=>{$('start').hidden=true;$('top').hidden=false;$('stick').hidden=!touch;walking=true;cv.focus();say(touch?'Left thumb walks, right thumb looks':'W A S D or arrows to walk. Click the street to look with the mouse.')};
+window.walk={me,put,free,ground,R,S};
+}
+</script></body></html>
