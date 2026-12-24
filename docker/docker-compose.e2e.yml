@@ -1,6 +1,8 @@
 services:
   # Main application service
   scripthammer:
+    # Same app as the root file's dev service.
+    mem_limit: 8g
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -27,6 +29,8 @@ services:
 
   # E2E testing service with Playwright
   e2e-tests:
+    # Ceiling, not yet measured.
+    mem_limit: 4g
     build:
       context: ..
       dockerfile: docker/Dockerfile.e2e
@@ -47,6 +51,8 @@ services:
 
   # Optional: Playwright UI mode service
   e2e-ui:
+    # Ceiling, not yet measured.
+    mem_limit: 4g
     build:
       context: ..
       dockerfile: docker/Dockerfile.e2e
