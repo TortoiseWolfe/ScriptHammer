@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import AvatarDisplay from './AvatarDisplay';
 
@@ -86,5 +86,29 @@ describe('AvatarDisplay', () => {
 
     const img = screen.getByRole('img');
     expect(img).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('tries a new picture after an earlier one failed (#1617)', () => {
+    const view = render(
+      <AvatarDisplay
+        avatarUrl="https://example.com/old.jpg"
+        displayName="Test User"
+      />
+    );
+
+    fireEvent.error(screen.getByRole('img'));
+    expect(screen.getByTestId('default-avatar')).toHaveTextContent('TU');
+
+    view.rerender(
+      <AvatarDisplay
+        avatarUrl="https://example.com/new.jpg"
+        displayName="Test User"
+      />
+    );
+
+    expect(screen.getByRole('img')).toHaveAttribute(
+      'src',
+      'https://example.com/new.jpg'
+    );
   });
 });
