@@ -393,11 +393,16 @@ export const supabase = new Proxy({} as ReturnType<typeof createClient>, {
 export async function isSupabaseOnline(): Promise<boolean> {
   try {
     const client = createClient();
-    const { error } = await client
+    const { error, status } = await client
       .from('payment_intents')
       .select('id')
       .limit(1);
-    return !error || error.code !== 'PGRST301'; // PGRST301 = connection error
+    if (!error) return true;
+    // Status 0: the request got no answer. 502 and up: a gateway, or a paused
+    // project, answered for a backend it could not reach.
+    const unreachable = status === 0 || status >= 502;
+    // PGRST301: the sign-in token was refused, so a send would fail too.
+    return !unreachable && error.code !== 'PGRST301';
   } catch {
     return false;
   }
