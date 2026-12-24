@@ -16,7 +16,7 @@ import GoogleAnalytics from '@/lib/analytics/GoogleAnalytics';
 import OpenAIPixel from '@/lib/analytics/OpenAIPixel';
 import KidSafeRouteGuard from '@/lib/privacy/KidSafeRouteGuard';
 import SentryMonitor from '@/lib/monitoring/SentryMonitor';
-import ErrorBoundary from '@/components/ErrorBoundary';
+import { RouteErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { projectConfig } from '@/config/project.config';
 import {
@@ -194,7 +194,7 @@ export default function RootLayout({
               <GlobalNav />
               <CountdownBanner />
               <SetupBanner />
-              <ErrorBoundary level="page">
+              <RouteErrorBoundary>
                 {/* The skip TARGET. tabIndex={-1} so the anchor jump actually
                     moves focus here — without it the browser scrolls and leaves
                     focus on the link, and the next Tab returns to the nav.
@@ -207,7 +207,7 @@ export default function RootLayout({
                 >
                   {children}
                 </div>
-              </ErrorBoundary>
+              </RouteErrorBoundary>
               <Footer />
               <CookieConsent />
               <ConsentModal />

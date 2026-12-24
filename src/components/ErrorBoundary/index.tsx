@@ -1,1 +1,1 @@
-export { default, useErrorHandler } from './ErrorBoundary';
+export { default, RouteErrorBoundary, useErrorHandler } from './ErrorBoundary';
