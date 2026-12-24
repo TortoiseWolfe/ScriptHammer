@@ -40,16 +40,14 @@ describe('PaymentQueuePanel Accessibility', () => {
   });
 
   it('has no violations in the empty state', async () => {
-    const { container } = render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    const { container } = render(<PaymentQueuePanel />);
     await waitFor(() => expect(container.firstChild).toBeInTheDocument());
     expect(await axe(container)).toHaveNoViolations();
   });
 
   it('has no violations with queued items', async () => {
     queueData = items;
-    const { container, findByTestId } = render(
-      <PaymentQueuePanel pollIntervalMs={999999} />
-    );
+    const { container, findByTestId } = render(<PaymentQueuePanel />);
     await findByTestId('queue-items');
     expect(await axe(container)).toHaveNoViolations();
   });

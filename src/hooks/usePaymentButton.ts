@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { usePaymentConsent } from './usePaymentConsent';
+import { usePaymentQueueQuery } from './usePaymentQueueQuery';
 import {
   createPaymentIntent,
   retryFailedPayment,
@@ -118,7 +119,7 @@ export function usePaymentButton(
   const [error, setError] = useState<Error | null>(null);
   // A PayPal capture PayPal is still holding (#1349): not a failure, so not `error`.
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
-  const [queuedCount, setQueuedCount] = useState(0);
+  const queuedCount = usePaymentQueueQuery(getPendingCount, 0);
   // The PayPal SDK's onApprove only hands us order data, so we stash the
   // intent id created in createOrder to report it back via onSuccess.
   const pendingIntentId = useRef<string | null>(null);
@@ -131,24 +132,6 @@ export function usePaymentButton(
   const captureHeld = useRef(false);
 
   const { hasConsent, ready: consentReady } = usePaymentConsent();
-
-  // Poll for queued operations count. Prior implementation used `useState`
-  // with a function initializer, which runs once but discards the returned
-  // cleanup — leaking the interval and causing re-renders that detached
-  // child DOM nodes (e.g. provider tabs) mid-interaction.
-  useEffect(() => {
-    let cancelled = false;
-    const checkQueue = async () => {
-      const count = await getPendingCount();
-      if (!cancelled) setQueuedCount(count);
-    };
-    checkQueue();
-    const interval = setInterval(checkQueue, 5000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
 
   const selectProvider = (provider: PaymentProvider) => {
     setSelectedProvider(provider);
