@@ -76,3 +76,6 @@ public/twins/chatt/city.bin
 # Ready-made static page, copied in whole: a minified three.js and 18 MB of model data as
 # JSON. Formatting it would rewrite every model file on each update.
 public/chatt/georgia-avenue/
+
+# A built page (all code, styles and drawings inside one file). Edit its source, not this copy.
+public/game/private-thought/
