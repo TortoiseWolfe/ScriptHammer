@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { getAssetUrl } from '@/config/project.config';
 
 // Dynamically import game component to reduce initial bundle size
 const CaptainShipCrewWithNPC = dynamic(
@@ -43,6 +44,14 @@ export default function GamePage() {
           <p className="text-base-content mt-2 text-sm">
             Roll for your ship, captain, and crew!
           </p>
+          {/* A plain anchor: the other game is a ready-made page under public/,
+              not an app route, so the router has nothing to load. */}
+          <a
+            href={getAssetUrl('/game/private-thought/')}
+            className="link text-base-content mt-2 inline-flex min-h-11 items-center text-sm"
+          >
+            Private Thought, a short puzzle game about using AI well
+          </a>
         </div>
 
         {/* Main Game Area - Two column on large screens */}
