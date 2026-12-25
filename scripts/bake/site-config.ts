@@ -62,6 +62,93 @@ export const FramingSchema = z.object({
   cameraFar: z.number().positive().optional(),
 });
 
+/**
+ * A measured 3D model of ONE real building, drawn on the atlas at its true
+ * place in place of that building's extruded OSM outline. Optional per site:
+ * absent => the atlas draws exactly what it drew before.
+ *
+ * Placement is three numbers and a rule, nothing hand-tuned at runtime:
+ *   - `lat`/`lon` is where the GLB's origin (0,0,0) sits on the globe.
+ *   - `headingDeg` turns the model CLOCKWISE (Cesium heading) to align a
+ *     grid-aligned model (UTM north) with true north.
+ *   - `anchorLat`/`anchorLon` is a point where the model's measured ground is
+ *     known to sit `groundOffsetM` ABOVE the model's zero, so the origin's
+ *     height is the atlas's own terrain height at the anchor minus that offset.
+ *     The model rides the same terrain the buildings do; no second datum.
+ */
+/** glTF binary under public/twins/<slug>/. Relative, no `..`. */
+const VenueFileSchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9_.-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)*\.glb$/,
+    'file must be a relative .glb path under public/twins/<slug>/ with no ".." segments'
+  );
+
+/** OSM way ids (same ids as Building.id) left out of the atlas. */
+const HideBuildingIdsSchema = z
+  .array(z.number().int().positive())
+  .default([])
+  .refine((ids) => new Set(ids).size === ids.length, {
+    message: 'hideBuildingIds must be unique',
+  });
+
+/**
+ * The measured street around the building: a second GLB in the SAME frame, so
+ * it takes the building's own placement and has no numbers of its own to drift.
+ * `groundCut` is the outline of its road and sidewalks as [lon, lat] pairs: the
+ * atlas's ~9 m terrain is cut out inside it, or it pokes through the road.
+ */
+export const VenueStreetSchema = z.object({
+  file: VenueFileSchema,
+  hideBuildingIds: HideBuildingIdsSchema,
+  groundCut: z
+    .array(z.tuple([z.number().finite(), z.number().finite()]))
+    .min(3),
+  source: z.string().min(1),
+});
+
+export const VenueModelSchema = z
+  .object({
+    name: z.string().min(1),
+    file: VenueFileSchema,
+    lat: z.number().gte(-90).lte(90),
+    lon: z.number().gte(-180).lte(180),
+    headingDeg: z.number().finite().gte(-360).lte(360),
+    groundOffsetM: z.number().finite().gte(-50).lte(50),
+    anchorLat: z.number().gte(-90).lte(90),
+    anchorLon: z.number().gte(-180).lte(180),
+    /** OSM way ids (same ids as Building.id) whose extruded outline is left
+     *  out of the atlas while the model is shown. Same name as HouseInfo and
+     *  WarehouseModelsInfo use for the diorama's equivalent. */
+    hideBuildingIds: HideBuildingIdsSchema,
+    /** The measured street around it. Absent => the building stands alone. */
+    street: VenueStreetSchema.optional(),
+    /** Where the geometry comes from and under what licence. */
+    source: z.string().min(1),
+  })
+  .refine(
+    (v) =>
+      Math.abs(v.anchorLat - v.lat) <= 0.01 &&
+      Math.abs(v.anchorLon - v.lon) <= 0.01,
+    {
+      // ~1 km. A model's anchor is a point ON the model; one further away than
+      // that is a swapped or mistyped coordinate, not a placement.
+      message: 'anchorLat/anchorLon must be within 0.01 degrees of lat/lon',
+    }
+  )
+  .refine(
+    (v) =>
+      v.street == null ||
+      v.street.groundCut.every(
+        ([lon, lat]) =>
+          Math.abs(lat - v.lat) <= 0.01 && Math.abs(lon - v.lon) <= 0.01
+      ),
+    {
+      // Swapped lat/lon would cut a hole in the ground somewhere else.
+      message: 'street.groundCut must be within 0.01 degrees of lat/lon',
+    }
+  );
+
 export const SiteConfigSchema = z.object({
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
   /** Display name — the HUD wordmark. */
@@ -158,6 +245,8 @@ export const SiteConfigSchema = z.object({
       label: z.string().min(1),
     })
     .optional(),
+  /** A measured model of one real building, drawn on the atlas map. */
+  venueModel: VenueModelSchema.optional(),
   /** Aerial source. NAIP is US-only; non-US sites need 'esri'; 'tnmap' is
    *  Tennessee's TDOT statewide ortho (0.15 m, engineering-grade georef). */
   drapeSource: z.enum(['naip', 'esri', 'tnmap', 'hamco']).default('naip'),
@@ -233,6 +322,7 @@ export function siteManifestBlock(site: SiteConfig) {
     ...(site.framing != null && { framing: site.framing }),
     ...(site.links != null && { links: site.links }),
     ...(site.embeddedTwin != null && { embeddedTwin: site.embeddedTwin }),
+    ...(site.venueModel != null && { venueModel: site.venueModel }),
   };
 }
 
