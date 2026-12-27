@@ -131,6 +131,4 @@ echo
 echo "Worktree ready. Start it with:"
 echo "  docker compose up -d ${APP_SERVICE}"
 echo
-echo "Note: Git hooks still do not run in a worktree (#672). Run the equivalent"
-echo "checks by hand before committing — formatting, lint, type-check, focused"
-echo "tests, and 'gitleaks detect --no-git'. Never use --no-verify to hide a failure."
+echo "Git hooks run in a worktree (#672). Never use --no-verify to hide a failure."

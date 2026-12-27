@@ -71,6 +71,19 @@ function scratchWorktree() {
   return { base, main, wt };
 }
 
+/** Commit this repo's post-checkout hook into the scratch repo and switch it on. */
+function commitHook(main) {
+  fs.mkdirSync(path.join(main, '.husky'));
+  fs.copyFileSync(
+    path.join(ROOT, '.husky', 'post-checkout'),
+    path.join(main, '.husky', 'post-checkout')
+  );
+  fs.chmodSync(path.join(main, '.husky', 'post-checkout'), 0o755);
+  git(['add', '-A'], main);
+  git(['commit', '-qm', 'hook'], main);
+  git(['config', 'core.hooksPath', '.husky'], main);
+}
+
 describe('worktree setup (#932)', () => {
   test('mounts the parent .git at the path the worktree pointer names', () => {
     const { base, wt } = scratchWorktree();
@@ -248,5 +261,73 @@ describe('worktree setup (#932)', () => {
       src.indexOf('/app/.git') < src.indexOf('pnpm install'),
       'the worktree check must come before pnpm install'
     );
+  });
+
+  test('a new worktree gets its .env from the checkout hook (#1642)', () => {
+    const { base, main } = scratchWorktree();
+    try {
+      commitHook(main);
+      const wt = path.join(base, 'hooked');
+      git(['worktree', 'add', '-q', '-b', 'hooked', wt], main);
+      const env = fs.readFileSync(path.join(wt, '.env'), 'utf8');
+      assert.match(env, /^COMPOSE_PROJECT_NAME=hooked$/m);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  // The push check in a worktree (#1642). docker is a stub that records each call;
+  // `running` is what `docker compose ps` reports.
+  function pushCheck(running) {
+    const { base, wt } = scratchWorktree();
+    try {
+      // These cases are about the HOST. The suite may itself run in a container,
+      // where the script skips Compose, so point its container probe at nothing.
+      const script = fs.readFileSync(
+        path.join(ROOT, 'scripts', 'validate-ci.sh'),
+        'utf8'
+      );
+      assert.match(script, /-f \/\.dockerenv/, 'the container probe moved');
+      fs.writeFileSync(
+        path.join(wt, 'scripts', 'validate-ci.sh'),
+        script.replace('-f /.dockerenv', '-f /no-such-dockerenv')
+      );
+      const shim = path.join(base, 'shim');
+      const log = path.join(base, 'docker.log');
+      fs.mkdirSync(shim);
+      fs.writeFileSync(
+        path.join(shim, 'docker'),
+        `#!/bin/sh\necho "$*" >> "${log}"\n[ "$2" = ps ] && echo "${running}"\nexit 0\n`,
+        { mode: 0o755 }
+      );
+      execFileSync('bash', ['scripts/validate-ci.sh', '--quick'], {
+        cwd: wt,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, PATH: `${shim}:${process.env.PATH}` },
+      });
+      return {
+        calls: fs.readFileSync(log, 'utf8'),
+        hasEnv: fs.existsSync(path.join(wt, '.env')),
+      };
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  }
+
+  test('the push check works with no .env and no running container', () => {
+    const { calls, hasEnv } = pushCheck('');
+    assert.ok(hasEnv, 'the push check must create the missing .env');
+    assert.match(calls, /^compose run --rm -T widgetworks pnpm lint$/m);
+    // The type check needs a generated, ignored file, so it is made first.
+    assert.match(
+      calls,
+      /detect-project\.js\ncompose run --rm -T widgetworks pnpm type-check$/m
+    );
+    assert.doesNotMatch(calls, /^compose exec/m);
+  });
+
+  test('the push check execs into a container that is already up', () => {
+    const { calls } = pushCheck('widgetworks');
+    assert.match(calls, /^compose exec -T widgetworks pnpm lint$/m);
   });
 });

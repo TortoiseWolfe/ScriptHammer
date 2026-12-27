@@ -1,4 +1,13 @@
 #!/bin/sh
+# A NEW WORKTREE HAS NO .env (#1642). Git checks out tracked files only and .env is
+# ignored, so every Compose command there fails with "env file .env not found" until
+# someone remembers scripts/worktree-setup.sh. `git worktree add` runs this hook, so
+# set it up at creation. Keep this above the graphify block, which exits early.
+if [ -f .git ] && [ ! -f .env ] && [ -f scripts/worktree-setup.sh ]; then
+    bash scripts/worktree-setup.sh ||
+        echo "⚠️  Worktree setup failed. Run ./scripts/worktree-setup.sh"
+fi
+
 # graphify-checkout-hook-start
 # Auto-rebuilds the knowledge graph (code only) when switching branches.
 # Installed by: graphify hook install
