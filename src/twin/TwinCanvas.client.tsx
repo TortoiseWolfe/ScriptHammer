@@ -2087,7 +2087,9 @@ export default function TwinCanvas({
         if (!alive) return;
         setHouse(h);
         setLocalLinks(links);
-        setWarehouseModels(wm);
+        // An emptied list (#714) is the same as no layer: an empty array would
+        // still draw a Directory button that opens onto nothing.
+        setWarehouseModels(wm?.models.length ? wm : null);
         setManifest(m);
       })
       .catch((e: unknown) => {

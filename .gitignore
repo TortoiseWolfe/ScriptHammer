@@ -247,15 +247,12 @@ scripts/__tests__/fixtures/*
 # License content — local-only by default; publishing is a deliberate
 # per-site call, same pattern as house/.
 /public/twins/*/models/
-# Published 2026-07-10 (owner decision): chatt's sampled city ships — the
-# GLBs are heavily transformative abstractions (154:1, textures replaced by
-# sampled flat colors) and the in-viewer Directory credits every creator
-# with a link back to the Warehouse source page.
+# The Warehouse-derived GLBs were taken off the live site in December 2026
+# (#714). Only the now-empty list is committed: the viewer, the credits test
+# and the game bake still read it. A GLB written here stays untracked.
 !/public/twins/chatt/models/
-# Dir re-include + contents re-include is the robust pair: without the `**`
-# line, files under the dir can still match the ignore rule on some git
-# versions (models.json was tracked-but-ignore-matching until iter 5).
-!/public/twins/chatt/models/**
+/public/twins/chatt/models/*
+!/public/twins/chatt/models/models.json
 knowledge/spatial
 
 

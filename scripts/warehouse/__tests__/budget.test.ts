@@ -94,9 +94,10 @@ describe('#259 sampled-building budget ceilings', () => {
     }
   }, 120_000);
 
-  it('has models to check', () => {
+  // The published set is empty since #714. The ceilings still apply to any
+  // model committed here later, and the list/disk check below still bites.
+  it('has a models directory to check', () => {
     expect(existsSync(MODELS_DIR)).toBe(true);
-    expect(report.models.length).toBeGreaterThan(0);
   });
 
   it('every model holds the per-building ceilings', () => {
