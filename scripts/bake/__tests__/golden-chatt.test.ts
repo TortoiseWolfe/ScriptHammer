@@ -136,6 +136,7 @@ describe('golden: sites/chatt.json', () => {
       'Republic Centre',
       'Downtown Core',
       'Chattanooga Choo Choo',
+      'Lupton Building',
     ]);
     expect(site.trolley).toHaveLength(16);
     // Walk spawn: Market x W 3rd St (OSM signal node 202596768, 35.0535269,

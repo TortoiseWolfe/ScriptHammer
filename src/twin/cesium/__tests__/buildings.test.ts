@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_COLOR_BY,
+  defaultColorBy,
+  SURFACE_GUESS,
   groundSpanM,
   typeBucket,
   unbucketedLadderTypes,
@@ -209,7 +211,44 @@ describe('DEFAULT_COLOR_BY', () => {
   });
 
   it('is a real ColorBy — a typo here would silently colour nothing', () => {
-    const modes: ColorBy[] = ['provenance', 'type', 'height'];
+    const modes: ColorBy[] = ['provenance', 'type', 'height', 'surface'];
     expect(modes).toContain(DEFAULT_COLOR_BY);
+  });
+
+  it('opens on wall surfaces only where a measured street is drawn', () => {
+    expect(defaultColorBy(true)).toBe('surface');
+    expect(defaultColorBy(false)).toBe('type');
+  });
+});
+
+describe('the surface view', () => {
+  const surface = (tags?: Record<string, string>) =>
+    classify(b({ tags }), 'surface');
+
+  it('takes the wall from the OSM material tag when there is one', () => {
+    expect(surface({ 'building:material': 'brick' }).key).toBe('brick');
+    expect(surface({ 'building:material': 'stone' }).key).toBe('stone');
+  });
+
+  it('calls every other wall a stand-in, never a material', () => {
+    const untagged: (Record<string, string> | undefined)[] = [
+      undefined,
+      { building: 'office' },
+      { 'building:material': 'glass' },
+      { 'building:material': 'constructor' },
+    ];
+    for (const tags of untagged) expect(surface(tags)).toEqual(SURFACE_GUESS);
+    expect(SURFACE_GUESS.label).toMatch(/not known/);
+  });
+
+  it('uses no data colour: nothing saturated, nothing plain white', () => {
+    const colors = [undefined, 'brick', 'stone', 'wood'].map(
+      (m) => surface(m ? { 'building:material': m } : undefined).color
+    );
+    for (const c of colors) {
+      const rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+      expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(60);
+      expect(Math.max(...rgb)).toBeLessThan(200);
+    }
   });
 });

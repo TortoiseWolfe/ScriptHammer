@@ -60,7 +60,7 @@ export interface AtlasBuilding {
 // or height? Tag it on openstreetmap.org and it appears in the twin on next
 // load"). The untyped bucket is the ask, rendered.
 
-export type ColorBy = 'provenance' | 'type' | 'height';
+export type ColorBy = 'provenance' | 'type' | 'height' | 'surface';
 
 /**
  * What the atlas colours by before anyone touches a chip.
@@ -84,6 +84,34 @@ export type ColorBy = 'provenance' | 'type' | 'height';
  * that impossible. Pinned by __tests__/buildings.test.ts.
  */
 export const DEFAULT_COLOR_BY: ColorBy = 'type';
+
+/**
+ * A site with a measured street opens on `surface` instead. There the camera
+ * stands on a real pavement beside real brick, and data colours a block away
+ * read as cyan and purple buildings, not as a chart. The chips still switch to
+ * the data views.
+ */
+export function defaultColorBy(hasMeasuredStreet: boolean): ColorBy {
+  return hasMeasuredStreet ? 'surface' : DEFAULT_COLOR_BY;
+}
+
+/**
+ * Wall colours for `surface`. A `building:material` tag picks the material and
+ * is the only source we have for these walls. Brick and stone are the shades
+ * measured from photos of the Lupton Building, so they stand for the material,
+ * not for that wall. With no tag the wall is a quiet concrete, and the legend
+ * says it is a guess.
+ */
+const SURFACES: Record<string, { color: string; label: string }> = {
+  brick: { color: '#815d4f', label: 'brick (OSM)' },
+  stone: { color: '#b3b0a7', label: 'stone (OSM)' },
+  wood: { color: '#8b7760', label: 'wood (OSM)' },
+};
+export const SURFACE_GUESS = {
+  key: 'guess',
+  color: '#98938a',
+  label: 'wall material not known (plain stand-in)',
+};
 
 /** Coarse buckets over OSM's `building=*`. Keys are checked against LEVEL_PRIORS
  *  by test: a value the height ladder reasons about must land in a bucket, or
@@ -169,6 +197,12 @@ export function classify(
   if (mode === 'type') {
     const k = typeBucket(b.tags);
     return { key: k, color: TYPE_COLORS[k], label: TYPE_LABELS[k] };
+  }
+  if (mode === 'surface') {
+    const material = b.tags?.['building:material'] ?? '';
+    return Object.hasOwn(SURFACES, material)
+      ? { key: material, ...SURFACES[material] }
+      : SURFACE_GUESS;
   }
   if (mode === 'height') {
     const band = heightBand(b.heightM);
