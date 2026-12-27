@@ -39,6 +39,10 @@ const eslintConfig = [
       // minified but not named *.min.js, so the patterns below miss them and
       // ESLint reports no-this-alias against Cesium's own compiled output.
       'public/cesium/**',
+      // A ready-made static page, copied in as built (also in .prettierignore).
+      // Its minified code names a function `use`, which the React Hooks rule
+      // mistakes for React's `use`.
+      'public/chatt/georgia-avenue/**',
       '*.min.js',
       '**/*.min.js',
     ],

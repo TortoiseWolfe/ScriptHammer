@@ -34,6 +34,7 @@ const staticPages = [
   '/contact',
   '/docs',
   '/game',
+  '/game/private-thought',
   '/map',
   '/schedule',
   // The band page exists only in a build with the private band files copied in.

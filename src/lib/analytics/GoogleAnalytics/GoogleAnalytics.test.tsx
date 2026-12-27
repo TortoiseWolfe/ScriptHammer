@@ -192,4 +192,19 @@ describe('GoogleAnalytics', () => {
     expect(inlineScript.innerHTML).toContain('gtag');
     expect(inlineScript.innerHTML).toContain('dataLayer');
   });
+
+  it('sets the opt-out flag when consent is withdrawn, and clears it when given back (#1604)', () => {
+    const flag = 'ga-disable-G-TEST123456';
+    vi.mocked(useConsent).mockReturnValue(createMockConsentWithAnalytics());
+    const { rerender } = render(<GoogleAnalytics />);
+    expect(Reflect.get(window, flag)).toBe(false);
+
+    vi.mocked(useConsent).mockReturnValue(createMockConsentAllRejected());
+    rerender(<GoogleAnalytics />);
+    expect(Reflect.get(window, flag)).toBe(true);
+
+    vi.mocked(useConsent).mockReturnValue(createMockConsentWithAnalytics());
+    rerender(<GoogleAnalytics />);
+    expect(Reflect.get(window, flag)).toBe(false);
+  });
 });

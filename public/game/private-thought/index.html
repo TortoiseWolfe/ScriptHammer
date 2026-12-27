@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private Thought</title>
+<meta name="description" content="A short browser puzzle game about using AI well. You're a brain in a tank, the robots take every word literally, and each puzzle is one mistake people make with AI.">
+<link rel="canonical" href="https://scripthammer.com/game/private-thought/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Private Thought: a short game about using AI well">
+<meta property="og:description" content="A short browser puzzle game about using AI well. You're a brain in a tank, the robots take every word literally, and each puzzle is one mistake people make with AI.">
+<meta property="og:url" content="https://scripthammer.com/game/private-thought/">
+<meta property="og:image" content="https://scripthammer.com/game/private-thought/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A pink brain in a tank helmet riding a small green tank.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Saira+Stencil+One&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1c2016;--up:#272d1e;--well:#12150e;--ink:#f1e9d8;--soft:#c0bfa6;--line:#4a5239;--pink:#f59c94;--brass:#dba34a;--teal:#9ad0c8;--head:"Saira Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+p,h1,h2,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+svg{display:block;max-width:100%}
+button,select{font:700 17px/1.15 var(--head);color:var(--ink);background:#39422b;border:0;border-radius:8px;min-height:46px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#434e32}
+.who:hover{background:#2a3121}
+button:focus-visible,select:focus-visible,input:focus-visible,#board:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button.pink{background:var(--pink);color:#2a1210}button.pink:hover{background:#ffb1a9}
+button.on{background:var(--brass);color:#241703}
+button:disabled{opacity:.55;cursor:default}
+kbd{font:600 13px/1 var(--head);opacity:.75;margin-left:8px;padding:2px 6px;border-radius:4px;background:#0003}
+@media(hover:none){kbd{display:none}}
+h2{font:700 17px/1.2 var(--head);color:var(--brass)}h2.big{font-size:25px;color:var(--ink)}
+.soft{color:var(--soft)}
+
+/* title */
+#title{min-height:100%;display:flex;align-items:stretch;background:linear-gradient(#2b3a3a,#6e6a4e 55%,#d98f5c 82%,#37422a 82%,#1c2016)}
+#title .pic{flex:1.1 1 0;align-self:center;padding:24px 0 24px max(3vw,16px)}#title .pic svg{width:100%;height:auto;max-height:78vh}
+#title .txt{flex:1 1 0;background:var(--bg);padding:24px max(4vw,18px);display:flex;flex-direction:column;justify-content:center;gap:16px}
+h1{font:400 clamp(2.4rem,5.4vw,4rem)/1 "Saira Stencil One",Impact,sans-serif}
+.by{font:600 21px/1.2 var(--head);color:var(--pink)}
+#play{font-size:22px;padding:12px 34px;align-self:flex-start}
+#picks{display:flex;flex-direction:column;gap:8px}#picks button{width:100%;text-align:left;display:flex;gap:14px;align-items:center;background:var(--up)}#picks button:hover{background:#39422b}
+#picks b{font:400 26px/1 "Saira Stencil One",Impact,sans-serif;color:var(--brass);width:22px;flex:none}
+small{display:block;font:400 15px/1.35 "Source Sans 3",sans-serif;color:var(--soft);margin-top:2px}
+.foot{font-size:15px;color:var(--soft)}a{color:var(--pink)}
+.point{font:700 clamp(1.5rem,2.6vw,2.05rem)/1.15 var(--head)}
+
+/* the game: board beside the notebook when wide, above it when tall */
+#app{height:100%;display:flex;flex-direction:column;padding:10px max(12px,2vw) 12px;max-width:1500px;margin:auto}
+#top{display:flex;align-items:center;gap:10px;padding-bottom:8px;flex:none}#top div{flex:1;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#name{font:700 23px/1.1 var(--head);color:var(--ink)}#count{color:var(--soft);font-size:15px}#goal{flex-basis:100%;color:var(--teal);font-size:16px}#top button{flex:none;width:84px}
+#game{flex:1 1 0;min-height:0;display:flex;gap:20px}
+#hold{flex:none;--h:min(100vh - 104px,(100vw - 380px)*8/9);--h:min(100dvh - 104px,(100vw - 380px)*8/9);height:calc(var(--h));width:calc((var(--h))*9/8);padding:8px;background:var(--well);border-radius:14px}
+#board{width:100%;height:100%;border-radius:8px;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#side{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#line{flex:none;display:flex;gap:12px;align-items:center;background:var(--ink);color:#1b1d14;border-radius:10px;padding:8px 14px 8px 8px;min-height:78px}#talk{flex:1}#says{color:#7a2f2c;font-weight:600}#says:empty,#next:empty{display:none}#next{font-size:17px}
+#face{flex:none}#face svg{width:54px;height:54px;background:#5b6a3a;border-radius:8px}
+#bar{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}#bar button{flex:1 1 40%;white-space:nowrap}#bar.after{order:3}#bar:empty{display:none}@media(hover:none){#bar .keys{display:none}}
+#panel{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:12px;padding:4px 4px 12px;display:flex;flex-direction:column;gap:10px}#panel>*{flex:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}#panel>.row{position:sticky;bottom:-12px;background:var(--bg);padding-block:4px 8px;margin-block:-2px -8px}.row button{min-width:130px}
+.wide{font-size:19px}
+.paper{font:600 20px/1.3 "Source Sans 3",sans-serif;background:var(--ink);color:#1b1d14;border-radius:8px;padding:12px 16px}
+.chips{display:flex;gap:6px;align-items:center}.chips>b{flex:none;width:50px;font:700 17px/1.2 var(--head);color:var(--brass)}.chip{position:relative;flex:1 1 auto;text-align:center;cursor:pointer}.chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.chip span{display:block;padding:11px 9px;line-height:22px;white-space:nowrap;border-radius:8px;background:var(--up);box-shadow:inset 0 0 0 1.5px var(--line)}.chip input:checked+span{background:var(--brass);color:#241703;font-weight:600;box-shadow:none}.chip input:focus-visible+span{outline:3px solid var(--teal);outline-offset:2px}
+.col{display:flex;flex-direction:column;gap:7px}
+.who{width:100%;text-align:left;font:400 16px/1.4 "Source Sans 3",sans-serif;background:var(--up);display:flex;gap:11px;align-items:center;padding:8px 12px 8px 8px}
+.who svg{flex:none;width:42px;height:42px;background:#4a5733;border-radius:7px}.who span{flex:1}.who b{color:#ecbb68}.who.heard span{color:#f9aca5}.who.saw span{color:var(--teal)}
+.items{display:flex;gap:8px}.item{position:relative;flex:1 1 0;text-align:center;background:var(--up);border-radius:10px;padding:10px 6px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer}.item svg{width:56px;height:46px;margin:0 auto 4px}
+.item input{position:absolute;top:8px;left:8px;width:22px;height:22px;margin:0;accent-color:var(--pink)}.item input:disabled{visibility:hidden}.item:has(input:checked){box-shadow:inset 0 0 0 3px var(--pink)}
+.chat{display:flex;flex-direction:column;gap:7px}.chat p{max-width:88%;padding:9px 14px;border-radius:14px;font-size:17px;line-height:1.35}.chat b{display:block;font:700 14px/1.2 var(--head)}
+.chat .you{align-self:flex-end;background:var(--teal);color:#12211f;border-bottom-right-radius:3px}.chat .ai{align-self:flex-start;background:#3a432b;border-bottom-left-radius:3px}
+.lesson{font:700 23px/1.18 var(--head);color:var(--pink)}
+.glow{animation:glow 1.3s ease-in-out infinite alternate}@keyframes glow{from{box-shadow:0 0 0 2px #f4ebd800}to{box-shadow:0 0 0 3px #f4ebd8}}
+#panel.glow{border-radius:10px;padding:10px 12px 12px}
+.ping{transform-box:fill-box;transform-origin:center;animation:ping 1.1s ease-in-out infinite alternate}@keyframes ping{from{transform:scale(.88);opacity:.55}to{transform:scale(1.06);opacity:1}}
+@media (prefers-reduced-motion:reduce){.glow,.ping{animation:none}.glow{box-shadow:0 0 0 3px #f4ebd8}}
+#app[data-scene=why] #line,#app[data-scene=fail] #line,#app[data-scene=win] #line,#app[data-scene=help] #line{display:none}
+#app[data-scene=why] #board{opacity:.4}
+
+@media (max-aspect-ratio:11/10){
+#app{padding:8px 10px;max-width:760px}
+#top{padding-bottom:6px}#top button{min-height:44px}#name{font-size:21px}
+#game{flex-direction:column;gap:8px}
+#hold{--h:min(48vh,(100vw - 20px)*8/9);--h:min(48dvh,(100vw - 20px)*8/9);align-self:center;padding:4px}
+#app[data-tool=order] .cardtitle{display:none}.chips{gap:5px}.chips>b{width:44px}.chip span{padding:11px 5px;font-size:15px}#app[data-tool=order] .paper{font-size:18px;padding:8px 14px}#app[data-tool=order] #panel{gap:8px}
+#app[data-tool=order] #hold{--h:min(36vh,(100vw - 20px)*8/9);--h:min(36dvh,(100vw - 20px)*8/9)}
+#app:is([data-scene=why],[data-scene=fail],[data-scene=win],[data-scene=help]) #hold{--h:min(34vh,(100vw - 20px)*8/9);--h:min(34dvh,(100vw - 20px)*8/9)}
+#app[data-tool=ask]:is([data-scene=play],[data-scene=guide]) #hold{--h:min(41vh,(100vw - 20px)*8/9);--h:min(41dvh,(100vw - 20px)*8/9)}#app[data-tool=ask] #panel{gap:7px}.who{padding-block:5px}.who svg{width:36px;height:36px}.col{gap:5px}.item{padding-block:8px}.item svg{height:40px}
+#line{min-height:62px;padding-block:6px;line-height:1.3}#face svg{width:46px;height:46px}
+#bar{padding-top:8px}#panel{margin-top:8px}
+#title{flex-direction:column;background:linear-gradient(#2b3a3a,#6e6a4e 18%,#d98f5c 28%,#37422a 28%)}
+#title .pic{flex:none;padding:14px 16px 6px}#title .pic svg{width:auto;height:22vh;margin:auto}
+#title .txt{flex:1 0 auto;justify-content:flex-start}}
+@media (max-aspect-ratio:11/10) and (min-width:560px){#bar button{padding-inline:8px}}
+@media (max-height:460px) and (min-aspect-ratio:11/10){#app{padding-block:6px}#top{padding-bottom:4px}#top button{min-height:44px;padding-block:4px}#hold{--h:min(100vh - 76px,(100vw - 340px)*8/9);--h:min(100dvh - 76px,(100vw - 340px)*8/9);padding:4px}#line{min-height:0;padding-block:4px;line-height:1.25}#face svg{width:38px;height:38px}#bar{padding-top:6px;gap:6px}#bar button{min-height:44px;padding-block:4px}#panel{margin-top:6px;gap:6px;padding-bottom:4px}#panel>.row{bottom:-4px;padding-block:2px 4px;margin-block:0 -4px}#app[data-tool=order] .cardtitle{display:none}#app[data-tool=order] .paper{font-size:17px;padding:5px 12px}.who{padding-block:4px}.who svg{width:34px;height:34px}.col{gap:4px}.who small{display:inline;margin-left:6px}.item{padding-block:6px}.item svg{width:44px;height:32px}#title .txt{gap:8px;padding-block:8px}h1{font-size:2rem}.by{font-size:17px}.point{font-size:1.2rem}#title .txt>p:not([class]){font-size:15px;line-height:1.35}#play{min-height:46px;padding-block:8px}}
+</style>
+</head>
+<body>
+<main id="title">
+<div class="pic"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 440" role="img" aria-label="Private Thought, a smiling pink brain in a tank helmet, riding an armored vehicle" xmlns:c2pa="http://c2pa.org/manifest"><defs><clipPath id="ab"><circle cx="142" cy="178" r="36"/><circle cx="158" cy="138" r="38"/><circle cx="196" cy="112" r="40"/><circle cx="246" cy="110" r="48"/><circle cx="300" cy="112" r="48"/><circle cx="350" cy="140" r="44"/><circle cx="366" cy="184" r="42"/><circle cx="334" cy="206" r="36"/><circle cx="270" cy="200" r="46"/><circle cx="212" cy="206" r="38"/><circle cx="162" cy="204" r="34"/><circle cx="256" cy="164" r="72"/></clipPath><clipPath id="ah"><path d="M58 262h372l38 34-30 40H92L44 300z"/></clipPath></defs><g transform="translate(4 0)"><rect x="392" y="262" width="104" height="34" rx="8" fill="#14170f"/><rect x="392" y="270" width="96" height="18" rx="3" fill="#76874b"/><rect x="392" y="270" width="96" height="6" fill="#9aae66"/><rect x="478" y="252" width="38" height="54" rx="10" fill="#14170f"/><rect x="486" y="260" width="22" height="38" rx="4" fill="#dba34a"/><rect x="34" y="312" width="444" height="106" rx="53" fill="#14170f"/><rect x="45" y="323" width="422" height="84" rx="42" fill="none" stroke="#5a604c" stroke-width="10" stroke-dasharray="17 8"/><circle cx="110" cy="365" r="33" fill="#8f6424"/><circle cx="110" cy="363" r="30" fill="#dba34a"/><polygon fill="#14170f" points="110.0,343.0 115.2,356.9 130.0,357.5 118.4,366.7 122.3,381.0 110.0,372.8 97.7,381.0 101.6,366.7 90.0,357.5 104.8,356.9"/><circle cx="256" cy="365" r="33" fill="#8f6424"/><circle cx="256" cy="363" r="30" fill="#dba34a"/><polygon fill="#14170f" points="256.0,343.0 261.2,356.9 276.0,357.5 264.4,366.7 268.3,381.0 256.0,372.8 243.7,381.0 247.6,366.7 236.0,357.5 250.8,356.9"/><circle cx="402" cy="365" r="33" fill="#8f6424"/><circle cx="402" cy="363" r="30" fill="#dba34a"/><polygon fill="#14170f" points="402.0,343.0 407.2,356.9 422.0,357.5 410.4,366.7 414.3,381.0 402.0,372.8 389.7,381.0 393.6,366.7 382.0,357.5 396.8,356.9"/><circle cx="183" cy="365" r="14" fill="#5a604c"/><circle cx="183" cy="365" r="5" fill="#14170f"/><circle cx="329" cy="365" r="14" fill="#5a604c"/><circle cx="329" cy="365" r="5" fill="#14170f"/><path d="M58 254h372q6 0 10 4l40 36q6 6 1 13l-22 29H60l-26-30q-5-6-1-13l16-33q3-6 9-6z" fill="#14170f"/><path d="M64 264h364l40 35-18 25H66l-22-25z" fill="#76874b"/><path d="M64 264h364l12 11H58z" fill="#9aae66"/><path d="M44 299h424l-18 25H66z" fill="#4d5a33"/><circle cx="92" cy="288" r="4.500" fill="#14170f"/><circle cx="150" cy="288" r="4.500" fill="#14170f"/><circle cx="300" cy="288" r="4.500" fill="#14170f"/><circle cx="370" cy="288" r="4.500" fill="#14170f"/><g fill="#14170f"><circle cx="142" cy="178" r="47"/><circle cx="158" cy="138" r="49"/><circle cx="196" cy="112" r="51"/><circle cx="246" cy="110" r="59"/><circle cx="300" cy="112" r="59"/><circle cx="350" cy="140" r="55"/><circle cx="366" cy="184" r="53"/><circle cx="334" cy="206" r="47"/><circle cx="270" cy="200" r="57"/><circle cx="212" cy="206" r="49"/><circle cx="162" cy="204" r="45"/><circle cx="256" cy="164" r="83"/></g><g fill="#f59c94"><circle cx="142" cy="178" r="36"/><circle cx="158" cy="138" r="38"/><circle cx="196" cy="112" r="40"/><circle cx="246" cy="110" r="48"/><circle cx="300" cy="112" r="48"/><circle cx="350" cy="140" r="44"/><circle cx="366" cy="184" r="42"/><circle cx="334" cy="206" r="36"/><circle cx="270" cy="200" r="46"/><circle cx="212" cy="206" r="38"/><circle cx="162" cy="204" r="34"/><circle cx="256" cy="164" r="72"/></g><g clip-path="url(#ab)"><path d="M120 214q60 40 150 34t140-60v90H120z" fill="#b9504f" opacity=".38"/><path d="M118 172q4-34 34-50" stroke="#ffc9c0" stroke-width="11" fill="none" stroke-linecap="round"/></g><g fill="none" stroke="#b9504f" stroke-width="9" stroke-linecap="round"><path d="M114 190q20-10 30 4t26 2"/><path d="M138 150q18-4 24 12"/><path d="M150 226q8-20 30-14t34-4"/><path d="M226 232q2-16 20-20"/></g><path d="M158 238h224q12 0 12 13v13H146v-13q0-13 12-13z" fill="#14170f"/><path d="M160 247h220q6 0 6 7v3H154v-3q0-7 6-7z" fill="#dba34a"/><path d="M172 142C174 64 226 38 280 38c66 0 112 42 116 100l12 10q6 12-10 14H194q-24 0-22-20z" fill="#14170f"/><path d="M184 142C188 76 232 50 280 50c58 0 100 36 104 92l8 8H196q-13 0-12-8z" fill="#76874b"/><path d="M190 118C202 76 240 58 280 58q22 0 42 7-52-2-84 18t-48 35z" fill="#9aae66"/><path d="M232 60q-18 34-18 88" fill="none" stroke="#4d5a33" stroke-width="9"/><path d="M280 50v98" fill="none" stroke="#4d5a33" stroke-width="9"/><path d="M330 60q18 34 18 88" fill="none" stroke="#4d5a33" stroke-width="9"/><circle cx="204" cy="168" r="31" fill="#14170f"/><circle cx="204" cy="168" r="21" fill="#dba34a"/><circle cx="204" cy="168" r="9" fill="#8f6424"/><ellipse cx="290" cy="186" rx="20" ry="23" fill="#f4ebd8" stroke="#14170f" stroke-width="7"/><ellipse cx="346" cy="186" rx="18" ry="22" fill="#f4ebd8" stroke="#14170f" stroke-width="7"/><circle cx="298" cy="188" r="9" fill="#14170f"/><circle cx="352" cy="188" r="9" fill="#14170f"/><circle cx="301" cy="184" r="3" fill="#f4ebd8"/><circle cx="355" cy="184" r="3" fill="#f4ebd8"/><path d="M304 222q18 13 36-2" fill="none" stroke="#14170f" stroke-width="7" stroke-linecap="round"/></g><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4YzVmNjVhMC0wNWEyLTQ1MTYtYWRlZS1jNjVhYTg3ZmJkOTUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaHXiOkJcUFB3ojda8GXKu9QAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphYWUxZWM4OC05OWY4LTRiYzYtYmFjNi0yZDlhZWY2ODM3MDVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoDVLxE/3zkxh0LHR7GeBIvwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggGOkFZdxZKiul2u6V7LvE1GtBv9K8qaIDJl9hTpYGNm2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaAoGs2wcPZHxtFr8FMk9I+AAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBQeAQ0AWVvTiU9KsuRJsAZP/HqIRe0MmWLvFz2LQM9dZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRSnZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjhjNWY2NWEwLTA1YTItNDUxNi1hZGVlLWM2NWFhODdmYmQ5NS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZkOGY4NmE4LWExZjctNDAyMC1iYTFiLWRiMzcyNTAwMGRmNnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAY6QVl3FkqK6Xa7pXsu8TUa0G/0rypogMmX2FOlgY2baJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggbhKBGinE3eBwmjDEzVaeKxQVZ4EoaiFSwYU8HDI9GLOiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggiL5QLe8i8ZV46JqxPAuniGtwlXU1OHg6wOuFEJ+s89h0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQKB1g/cQ1bL0JvQP7MW6x0SDIN0+TPdequaASPgyPY6Qs1YI2j/OwPHS0BI4jUj7OZZRLaz5ypcqu4Sl+TOPz1c=</c2pa:manifest></metadata></svg></div>
+<div class="txt">
+<h1>Private Thought</h1>
+<p class="by">A ScriptHammer game</p>
+<p class="point">AI does exactly what you type, so the thinking stays your job.</p>
+<p>Here, you’re the thinking: a brain in a tank, with no arms. Robots do the work, and they take every word literally. Each puzzle is one mistake people make with AI.</p>
+<button type="button" id="play" class="pink">Play</button>
+<ul id="picks" aria-label="Puzzles"></ul>
+<p id="after" hidden>That’s all three. Which one have you caught yourself doing?</p>
+<p class="foot">Made at <a href="https://scripthammer.com/">ScriptHammer.com</a>, in the open.</p>
+</div>
+</main>
+<main id="app" data-scene="" hidden>
+<header id="top"><div><h1 id="name"></h1><p id="count"></p><p id="goal"></p></div><button type="button" data-go="help">Help</button></header>
+<div id="game">
+<div id="hold"><svg id="board" viewBox="0 0 576 512" tabindex="0" role="application" aria-label="Game board"></svg></div>
+<div id="side">
+<div id="line" role="status"><div id="face"></div><div id="talk"><p id="says"></p><p id="next"></p></div></div>
+<div id="bar"></div>
+<section id="panel" aria-label="Orders and notes"></section>
+</div>
+</div>
+</main>
+<script type="module">
+// ===== levels.js
+const { LEVELS, ITEMS, CARD } = (() => {
+// Puzzle data only: maps, who stands where, and every word anyone says.
+// Map letters: . grass  , road  ~ river  = bridge  T tree  # building  G gate  F flag  o dock
+// The river is always columns 4 and 5. One new idea per puzzle: order, ask, share.
+// `guide` is the opening walk-through: one sentence at a time, each lighting up what it talks about.
+
+const LEVELS = [
+  {
+    id: 'order',
+    name: 'The literal robot',
+    goal: 'Get the gate up, then drive to the flag.',
+    guide: [
+      { text: 'This is you. You want to reach the flag, but a gate is down across the road.', at: [[0, 6], [8, 7], [7, 5]] },
+      { text: 'The mill lifts the gate once it has 3 crates of medicine. Those are the ones with a plus.', at: [[6, 4], [1, 2], [0, 2], [1, 1], [2, 1]] },
+      { text: 'You’re a brain. You have no arms. Tote does the carrying, and does exactly what the order says.', at: [[2, 5]] },
+      { text: 'Somebody left an order on the card. It sounds fine. Send it and watch.', panel: true },
+    ],
+    habit: 'Say what finished looks like.',
+    mistake: { you: 'Write some posts for my shop.', ai: 'Done! Here are 40, all about turnips.', line: 'Never saying which, how many, or when to stop.', here: 'In this puzzle, Tote the robot is the AI.' },
+    fixed: { you: 'Write 3 posts about Saturday’s sale, two sentences each.', ai: 'Here are your 3.', line: 'Tote brought nine crates until the order said which ones and when to stop. An AI fills the blanks you leave, too.' },
+    map: [
+      'TT..~~T##',
+      'T...~~.##',
+      '....~~.oo',
+      ',,,,==,,o',
+      ',...~~.,T',
+      ',...~~TGT',
+      ',...~~T,T',
+      'T.TT~~T,F',
+    ],
+    start: { x: 0, y: 6, dir: 0 },
+    speakers: [{ id: 'miller', name: 'Miller', kind: 'bot', color: '#e9c46a', x: 6, y: 4, bubble: { x: 4.75, y: 5, text: 'I need 3 of', crate: 'p' } }],
+    tote: { x: 2, y: 5 },
+    // p = medicine (marked with a plus), t = turnips
+    crates: [['t', 3, 2], ['t', 2, 2], ['p', 1, 2], ['p', 0, 2], ['p', 1, 1], ['p', 2, 1], ['t', 3, 1], ['t', 2, 0], ['t', 3, 0]],
+    need: 3,
+    dock: [[7, 2], [8, 2], [8, 3]],
+    spill: [[7, 4], [7, 3], [6, 3], [5, 3], [4, 3], [3, 3]],
+  },
+  {
+    id: 'ask',
+    name: 'Who actually looked?',
+    goal: 'Cross the river and reach the flag.',
+    guide: [
+      { text: 'Two ways over this time: the bridge, or the ferry. There’s mist on the bridge, so you can’t see if it’s safe.', at: [[4, 1], [5, 1], [4, 6]] },
+      { text: 'Everybody has something to say about it. Your cannon doesn’t fire shells. It fires one question: how do you know?', at: [[1, 0], [3, 2], [1, 4]] },
+    ],
+    habit: 'Ask for the source, not a second opinion.',
+    mistake: { you: 'Is the bridge open?', ai: 'Yes! Two websites say so.', line: 'Trusting two answers that came from the same place.', here: 'In this puzzle, the two signs are those websites.' },
+    fixed: { you: 'Who actually checked?', ai: 'Nobody. Both sites copied each other.', line: 'Two signs agreed and both were wrong. Pip was right, because Pip went and looked. Ask an AI where it got its answer.' },
+    map: [
+      'T..T~~T..',
+      ',,,,==,,F',
+      ',T..~~.,T',
+      ',...~~.,.',
+      ',...~~.,T',
+      ',T..~~T,.',
+      ',,,,~~,,T',
+      '....~~TT.',
+    ],
+    start: { x: 0, y: 1, dir: 1 },
+    mist: [[4, 0], [5, 0], [4, 1], [5, 1], [4, 2], [5, 2]],
+    speakers: [
+      { id: 'signA', name: 'Road sign', kind: 'sign', x: 1, y: 0, says: 'The bridge is open.', source: 'The river sign told me.', heardFrom: 'signB',
+        bubble: { x: 3.05, y: 0, text: 'Bridge is open', asked: 'River sign told me' } },
+      { id: 'signB', name: 'River sign', kind: 'sign', x: 3, y: 2, says: 'The bridge is open.', source: 'The road sign told me.', heardFrom: 'signA',
+        bubble: { x: 2.3, y: 3, text: 'Bridge is open', asked: 'Road sign told me' } },
+      { id: 'pip', name: 'Pip', kind: 'bot', color: '#9ad0c8', x: 1, y: 4, says: 'The bridge is out.', source: 'I went and looked this morning. The middle is gone.', looked: true,
+        bubble: { x: 3.05, y: 4, text: 'Bridge is out', asked: 'I went and looked' } },
+      { id: 'skip', name: 'Skip, the ferry pilot', kind: 'bot', color: '#c9b3e6', x: 3, y: 7, pilot: true,
+        bubble: { x: 1.2, y: 7, text: 'No need to sail' } },
+    ],
+    ferry: { dock: { x: 3, y: 6 }, y: 6 },
+  },
+  {
+    id: 'share',
+    name: 'What rides inside',
+    goal: 'Get the ferry to take you to the flag.',
+    guide: [
+      { text: 'You’re carrying three things: a river map, the payroll, and a client’s keys.', at: [[0, 0]], panel: true },
+      { text: 'Bell can sail you across, but Bell steers by a map. To hand anything over, you have to open your hatch.', at: [[3, 5]] },
+      { text: 'Watch the mockingbirds. If your hatch is open on a pink square, they copy everything inside.', at: [[1, 1], [3, 2]] },
+    ],
+    habit: 'Share the least that gets the job done.',
+    mistake: { you: 'Here’s the whole client email. Fix the grammar.', ai: 'Fixed! I read the pay and the door code, too.', line: 'Handing over more than the job needs.', here: 'In this puzzle, Bell the pilot is the AI, and your tank holds what you know.' },
+    fixed: { you: 'Fix the grammar in this one paragraph.', ai: 'Fixed.', line: 'Bell asked for everything and only needed the map. An AI takes whatever you paste, so you choose what goes out.' },
+    map: [
+      ',..T~~T..',
+      ',..T~~T,F',
+      ',...~~.,T',
+      ',,,,~~.,.',
+      ',T.,~~.,T',
+      ',...~~,,.',
+      ',...~~T,T',
+      'T..T~~TTT',
+    ],
+    start: { x: 0, y: 0, dir: 2 },
+    hatch: true, // this puzzle has a hatch to open and close
+    carry: ['map', 'payroll', 'keys'],
+    birds: [{ x: 1, y: 1 }, { x: 3, y: 2 }],
+    speakers: [
+      { id: 'bell', name: 'Bell, the ferry pilot', kind: 'bot', color: '#e08a5b', x: 3, y: 5, pilot: true,
+        bubble: { x: 2.7, y: 6.05, text: 'Hand me everything!' } },
+    ],
+    ferry: { y: 5 },
+  },
+];
+
+const ITEMS = {
+  map: { name: 'River map', sung: '“Left at the sandbar!”' },
+  payroll: { name: 'Payroll', sung: '“Tote makes nine bolts an hour!”' },
+  keys: { name: 'Client’s keys', sung: '“Blue tag, side door!”' },
+};
+
+// The two blanks on Tote's order. The first choice in each is how the card comes: not filled in.
+const CARD = {
+  which: { ask: 'Which', options: [
+    { id: 'any', short: 'any', text: 'the crates' }, { id: 'p', short: 'medicine', text: 'the medicine crates' }, { id: 't', short: 'turnips', text: 'the turnip crates' }] },
+  stop: { ask: 'Stop', options: [
+    { id: 'blank', short: 'blank', text: '' }, { id: '2', short: 'after 2', text: 'after 2' }, { id: '3', short: 'after 3', text: 'after 3' }, { id: 'enough', short: '“enough”', text: 'when it looks like enough' }] },
+};
+return { LEVELS, ITEMS, CARD };
+})();
+
+// ===== rules.js
+const { W, DIRS, tile, newGame, speakersOf, birdNear, routeTo, routeToward, tryAgain, act, atDock, beside, handWhyNot, hint, H } = (() => {
+// The whole game, with no drawing and no browser in it.
+// act(game, action) returns { game, events }. The game value is never changed in place, so an
+// earlier moment can always be gone back to. A drawing layer (this SVG one, or a ThreeJS one
+// later) only has to play the events and then draw game.state.
+
+const W = 9, H = 8;
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+const at = (list, x, y) => list.find((o) => o.x === x && o.y === y);
+const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+const tile = (level, x, y) => (inside(x, y) ? level.map[y][x] : 'T');
+
+function newGame(levelIndex) {
+  const level = { birds: [], carry: [], ...LEVELS[levelIndex] };
+  const state = {
+    tank: { ...level.start }, hatch: !level.hatch, carry: level.carry, asked: {}, gateOpen: false, ferried: false, gapShown: false,
+    tote: level.tote || null, crates: (level.crates || []).map(([kind, x, y], i) => ({ id: i, kind, x, y })),
+  };
+  return { levelIndex, level, state, back: null, tries: 0, over: null };
+}
+
+const speakersOf = (game) => game.level.speakers.filter((p) => !(p.pilot && game.state.ferried));
+const birdNear = (level, pos) => level.birds.find((b) => d2(b, pos) <= 5);
+
+function blockedBy(game, x, y, forTote) {
+  const { level, state } = game, t = tile(level, x, y);
+  if (t === 'T') return 'Trees in the way.';
+  if (t === '#') return 'That’s the mill.';
+  if (t === '~') return 'That’s the river.';
+  if (t === 'G' && !state.gateOpen) return 'The gate is still down.';
+  if (at(level.birds, x, y)) return 'A mockingbird’s post is in the way.';
+  if (at(speakersOf(game), x, y)) return 'Somebody’s standing there.';
+  if (at(state.crates, x, y)) return 'A crate. I have no arms.';
+  if (forTote) return state.tank.x === x && state.tank.y === y ? 'tank' : null;
+  if (state.tote && state.tote.x === x && state.tote.y === y) return 'Tote’s standing there.';
+  if (t === '=' && level.id === 'order' && !state.gateOpen) return 'No use crossing until the gate is up.';
+  return null;
+}
+
+function path(from, isGoal, isOpen) {
+  const key = (x, y) => y * W + x, came = new Map([[key(from.x, from.y), null]]), q = [[from.x, from.y]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (isGoal(x, y)) {
+      const out = [];
+      for (let k = key(x, y); came.get(k); k = came.get(k).k) out.unshift(came.get(k).dir);
+      return out;
+    }
+    DIRS.forEach(([dx, dy], dir) => {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (inside(nx, ny) && !came.has(k) && isOpen(nx, ny)) { came.set(k, { k: key(x, y), dir }); q.push([nx, ny]); }
+    });
+  }
+  return null;
+}
+
+// Tapping a square: the drive there, or a sentence saying why not. It never picks a river crossing
+// for the player, and never takes an open hatch onto a pink square.
+function routeTo(game, x, y) {
+  const why = blockedBy(game, x, y);
+  if (why) return { note: why };
+  const toBridge = tile(game.level, x, y) === '=', { gateOpen, tank } = game.state;
+  const free = (a, b) => !blockedBy(game, a, b) && (tile(game.level, a, b) !== '=' || toBridge || gateOpen);
+  const dirs = path(tank, (a, b) => a === x && b === y, (a, b) => free(a, b) && !watched(game, a, b));
+  if (dirs) return { dirs };
+  if (path(tank, (a, b) => a === x && b === y, free)) return { note: 'Not with the hatch open. The birds would see in.' };
+  return { note: (x > 5) !== (tank.x > 5) ? 'That’s across the river. Bridge or ferry?' : 'I can’t get there from here.' };
+}
+const watched = (game, x, y) => game.level.hatch && game.state.hatch && birdNear(game.level, { x, y });
+// Tapping somebody: drive to where a question can reach them, or right beside them.
+function routeToward(game, id, beside) {
+  const p = speakersOf(game).find((s) => s.id === id);
+  if (!p) return { note: 'Nobody there now.' };
+  const dirs = path(game.state.tank, (x, y) => (beside ? d2(p, { x, y }) === 1 : !!inLine(game, { x, y }, id)),
+    (a, b) => !blockedBy(game, a, b) && tile(game.level, a, b) !== '=' && !watched(game, a, b));
+  return dirs ? { dirs } : { note: `I can’t reach ${p.name.split(',')[0]} from here.` };
+}
+
+// Which way to point the cannon so the question lands on somebody. Trees and walls stop it.
+function firstHit(game, from, dir) {
+  for (let x = from.x + DIRS[dir][0], y = from.y + DIRS[dir][1]; inside(x, y); x += DIRS[dir][0], y += DIRS[dir][1]) {
+    const p = at(speakersOf(game), x, y);
+    if (p) return p;
+    if ('T#'.includes(tile(game.level, x, y)) || at(game.level.birds, x, y)) return null;
+  }
+  return null;
+}
+function inLine(game, from, id) {
+  for (const dir of [game.state.tank.dir, 0, 1, 2, 3]) {
+    const p = firstHit(game, from, dir);
+    if (p && p.source && (!id || p.id === id)) return { p, dir };
+  }
+  return null;
+}
+
+const say = (who, text) => ({ type: 'say', who, text });
+const note = (game, text) => ({ game, events: [say(null, text)] });
+// `before` is where "try again" goes back to: the moment before the choice that failed.
+const fail = (game, before, title, text, lesson) => ({ ...game, back: before, over: { type: 'fail', title, text, lesson } });
+const tryAgain = (game) => ({ ...game, state: game.back, back: null, over: null, tries: game.tries + 1 });
+
+function act(game, a) {
+  return game.over ? { game, events: [] } : ACTIONS[a.type](game, a);
+}
+
+const ACTIONS = {
+  move(game, { dir }) {
+    const { level, state } = game, x = state.tank.x + DIRS[dir][0], y = state.tank.y + DIRS[dir][1];
+    const why = blockedBy(game, x, y);
+    if (why) return { game: { ...game, state: { ...state, tank: { ...state.tank, dir } } }, events: [{ type: 'turn', dir }, { type: 'bump', dir }, say(null, why)] };
+    const g = { ...game, state: { ...state, tank: { x, y, dir } } }, events = [{ type: 'move', x, y, dir }];
+    if (level.id === 'ask' && tile(level, x, y) === '=') {
+      const signs = state.asked.signA || state.asked.signB;
+      return { game: fail({ ...g, state: { ...g.state, gapShown: true } }, state, 'The bridge was out.', 'Two signs said it was open.',
+        state.asked.pip ? 'But Pip had gone and looked. One who looked beats two who heard.' : signs ? 'But they only had it from each other. Has anyone actually looked?' : 'But nobody asked them how they knew.'),
+      events: [...events, { type: 'fall' }] };
+    }
+    if (watched(g, x, y)) return sung(g, state, events);
+    if (tile(level, x, y) === 'F') return { game: { ...g, over: { type: 'win' } }, events: [...events, { type: 'win' }] };
+    return { game: g, events };
+  },
+
+  hatch(game) {
+    if (!game.level.hatch) return { game, events: [] };
+    const hatch = !game.state.hatch, g = { ...game, state: { ...game.state, hatch } }, events = [{ type: 'hatch', open: hatch }];
+    return watched(g, g.state.tank.x, g.state.tank.y) ? sung(g, game.state, events) : { game: g, events };
+  },
+
+  ask(game, { id }) {
+    const hit = inLine(game, game.state.tank, id);
+    if (!hit) return note(game, 'Nobody’s in line. Tap someone and I’ll drive over.');
+    const { p, dir } = hit, s = game.state;
+    return {
+      game: { ...game, state: { ...s, tank: { ...s.tank, dir }, asked: { ...s.asked, [p.id]: true }, gapShown: s.gapShown || !!p.looked } },
+      events: [{ type: 'turn', dir }, { type: 'shot', x: p.x, y: p.y }, say(p.id, p.source)],
+    };
+  },
+
+  order(game, { card }) {
+    const run = haul(game, card);
+    if (run.blocked) return { game, events: [say('tote', 'You’re parked where I need to go.')] };
+    const { frames } = run, last = frames[frames.length - 1], placed = last.crates.filter((c) => c.placed);
+    const g = { ...game, state: { ...game.state, crates: last.crates, tote: { x: last.x, y: last.y } } }, events = [{ type: 'haul', frames }];
+    const n = placed.length, all = n === last.crates.length, turnips = placed.some((c) => c.kind === 't');
+    const vague = card.stop === 'enough' ? 'Tote can’t tell what “enough” looks like, so it never stopped.' : 'The order never said when to stop.';
+    let over = null;
+    if (all) over = ['Tote brought all nine.', card.which === 'any' && card.stop === 'blank' ? 'The order said “bring the crates,” so Tote brought the crates.' : 'Now they’re all over the road.', card.which === 'any' && card.stop === 'blank' ? 'The order never said which ones, or when to stop.' : vague];
+    else if (n > run.dockRoom) over = [card.which === 't' ? 'Turnips, all over the road.' : 'One too many.', card.which === 't' ? 'Tote brought every last turnip.' : 'The mill had its 3. Tote brought a fourth and left it in the road.', vague];
+    else if (turnips) over = ['The mill got turnips.', `${COUNT[n]} crates, just like the order said.`, card.which === 'any' ? 'It never said which crates, so Tote took the closest.' : 'The mill needs the crates with a plus.'];
+    else if (n < game.level.need) over = ['One short.', 'Tote stopped after 2, just like the order said.', 'The mill needs 3.'];
+    if (over) return { game: fail(g, game.state, ...over), events: [...events, { type: 'spoiled' }] };
+    return { game: { ...g, state: { ...g.state, gateOpen: true } }, events: [...events, { type: 'gate' }] };
+  },
+
+  witness(game, { id }) {
+    const p = game.level.speakers.find((s) => s.id === id);
+    if (!atDock(game)) return note(game, 'I need to be at the ferry for that.');
+    if (!game.state.asked[id]) return note(game, `I never asked ${p.name} how they know.`);
+    if (!p.looked) return { game, events: [say('skip', `That’s hearsay! ${p.name} only heard it from a sign.`)] };
+    return sail(game, [say('skip', 'Pip saw it? That’ll do. All aboard!')]);
+  },
+
+  hand(game, { items }) {
+    const why = handWhyNot(game), s = game.state, extra = items.filter((i) => i !== 'map');
+    if (why) return note(game, why);
+    if (!items.includes('map')) return { game, events: [say('bell', 'I can’t steer by that. I need a map.')] };
+    if (extra.length) return {
+      game: fail(game, s, 'Bell read it out loud.', `The whole dock heard: ${extra.map((i) => ITEMS[i].sung).join(' ')}`, 'Bell only needed the map.'), events: [{ type: 'spoiled' }] };
+    return sail({ ...game, state: { ...s, carry: s.carry.filter((i) => i !== 'map') } }, [say('bell', 'Just the map? Fair enough. All aboard!')]);
+  },
+};
+
+function sung(game, before, events) {
+  const bird = birdNear(game.level, game.state.tank);
+  return { game: fail(game, before, 'A mockingbird saw inside.', `Now it’s singing it to the whole valley: ${ITEMS.payroll.sung}`, 'You opened the hatch on a pink square. Find one that isn’t.'), events: [...events, { type: 'sing', x: bird.x, y: bird.y }] };
+}
+function sail(game, events) {
+  const y = game.level.ferry.y;
+  return { game: { ...game, state: { ...game.state, tank: { x: 6, y, dir: 1 }, ferried: true } }, events: [...events, { type: 'ferry', y }] };
+}
+const atDock = (game) => {
+  const d = game.level.ferry && game.level.ferry.dock, t = game.state.tank;
+  return !!d && !game.state.ferried && t.x === d.x && t.y === d.y;
+};
+const beside = (game, id) => {
+  const p = speakersOf(game).find((s) => s.id === id);
+  return !!p && d2(p, game.state.tank) === 1;
+};
+function handWhyNot(game) {
+  if (game.state.ferried) return 'Already across.';
+  if (!beside(game, 'bell')) return 'I need to be right beside Bell.';
+  if (!game.state.hatch) return 'The hatch is closed. Nothing gets out.';
+  return null;
+}
+
+// Tote's run, square by square. Nothing here is scripted per answer: it follows the order to the letter.
+function haul(game, card) {
+  const { level } = game, want = card.which === 'any' ? null : card.which, limit = Number(card.stop) || Infinity;
+  const spots = [...level.dock, ...level.spill], dockRoom = level.dock.length;
+  let crates = game.state.crates, pos = { ...game.state.tote }, placed = 0;
+  const frames = [{ ...pos, load: null, crates }];
+  const open = (x, y) => !blockedBy({ ...game, state: { ...game.state, crates } }, x, y, true);
+  const nextTo = (tx, ty) => path(pos, (x, y) => d2({ x, y }, { x: tx, y: ty }) === 1, open);
+  const drive = (dirs, load) => { for (const d of dirs) { pos = { x: pos.x + DIRS[d][0], y: pos.y + DIRS[d][1] }; frames.push({ ...pos, load, crates }); } };
+  while (placed < limit && spots.length) {
+    const next = crates.filter((c) => !c.placed && (!want || c.kind === want))
+      .map((c) => ({ c, dirs: nextTo(c.x, c.y) })).filter((o) => o.dirs).sort((a, b) => a.dirs.length - b.dirs.length || a.c.id - b.c.id)[0];
+    if (!next) break;
+    drive(next.dirs, null);
+    crates = crates.filter((c) => c !== next.c);
+    frames.push({ ...pos, load: next.c.kind, crates });
+    const [x, y] = spots.shift(), dirs = nextTo(x, y);
+    if (!dirs) return { blocked: true };
+    drive(dirs, next.c.kind);
+    crates = [...crates, { ...next.c, x, y, placed: true }];
+    placed++;
+    frames.push({ ...pos, load: null, crates });
+  }
+  if (!placed) return { blocked: true };
+  const home = path(pos, (x, y) => x === level.tote.x && y === level.tote.y, open);
+  if (home) drive(home, null);
+  return { frames, dockRoom };
+}
+
+// The next thing to do, in one sentence, with the squares it is about. Read fresh after every action.
+function hint(game) {
+  const { level, state } = game, flag = [[8, level.map.findIndex((r) => r[8] === 'F')]];
+  if (state.gateOpen || state.ferried) return { text: 'Now drive to the flag. Tap it, or use the arrow keys.', at: flag };
+  if (level.id === 'order') return { text: 'The mill needs 3 medicine crates. Fill in both blanks, then send Tote.', at: [], panel: true };
+  if (level.id === 'ask') {
+    const a = state.asked, dock = [[3, 6]];
+    if (atDock(game)) return a.pip ? { text: 'Skip won’t sail on a rumor. Say who actually looked.', at: [], panel: true } : { text: 'Skip won’t sail on a rumor. Find somebody who actually looked, and ask how they know.', at: [[1, 4]] };
+    if (a.pip) return { text: 'Pip looked, and the bridge is out. Drive to the ferry and tell Skip.', at: dock };
+    if (a.signA && a.signB) return { text: 'The signs only heard it from each other. Did anyone go and look?', at: [[1, 4]] };
+    const left = level.speakers.filter((p) => p.source && !a[p.id]);
+    return { text: 'Tap someone to ask how they know.', at: left.map((p) => [p.x, p.y]) };
+  }
+  if (!beside(game, 'bell')) return { text: 'Pull up beside Bell. Tap a square to drive there, or use the arrow keys.', at: [[3, 5]] };
+  if (!state.hatch) return { text: 'You’re beside Bell. Open the hatch to hand something over.', at: [], hatch: true };
+  return { text: 'Pick what goes out through the hatch.', at: [], panel: true };
+}
+return { W, DIRS, tile, newGame, speakersOf, birdNear, routeTo, routeToward, tryAgain, act, atDock, beside, handWhyNot, hint, H };
+})();
+
+// ===== draw.js
+const { T, PIECES, avatar, createView } = (() => {
+// Draws the board as SVG and plays the events from rules.js. Knows nothing about the rules.
+
+const T = 64;
+const INK = '#14170f', OLIVE = '#76874b', OLIVE_D = '#4d5a33', OLIVE_L = '#9aae66', PINK = '#f59c94', PINK_D = '#b9504f', PINK_L = '#ffc9c0',
+  BRASS = '#dba34a', BRASS_D = '#8f6424', CREAM = '#f4ebd8', TEAL = '#9ad0c8', ROAD = '#a08a5c', ROAD_D = '#6f6140', WOOD = '#9a7444', WOOD_D = '#5b4227';
+const mid = (n) => n * T + T / 2;
+
+// ---------- pieces, each drawn around 0,0 and about one square wide
+const tank = () => {
+  let s = '';
+  for (const x of [-27, 13]) {
+    s += `<rect x="${x}" y="-24" width="14" height="52" rx="5" fill="${INK}"/><rect x="${x + 2}" y="-22" width="10" height="48" rx="4" fill="#5f664f"/>`;
+    for (let y = -18; y < 24; y += 7) s += `<rect x="${x + 2}" y="${y}" width="10" height="2.500" fill="${INK}"/>`;
+  }
+  s += `<path d="M-17-19q0-3 3-3h28q3 0 3 3v41l-6 5h-22l-6-5z" fill="${INK}"/><path d="M-15-18q0-2 2-2h26q2 0 2 2v39l-5 4h-20l-5-4z" fill="${OLIVE}"/><path d="M-15 15h30v6l-5 4h-20l-5-4z" fill="${OLIVE_D}"/>`;
+  s += `<rect x="-4.500" y="-34" width="9" height="22" rx="2" fill="${INK}"/><rect x="-2.500" y="-30" width="5" height="18" fill="${BRASS}"/><rect x="-6.500" y="-37" width="13" height="8" rx="2.500" fill="${INK}"/><rect x="-4.500" y="-35" width="9" height="4" rx="1" fill="${BRASS}"/>`;
+  const lobes = [[-5.5, -9, 6.5], [-9, -3, 6.5], [-10.5, 4, 6], [-9, 10, 6.5], [-5, 15, 6], [-3.5, 3, 8.5]], all = [...lobes, ...lobes.map(([x, y, r]) => [-x, y, r])];
+  s += `<g fill="${INK}">${all.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r + 1.8}"/>`).join('')}</g><g fill="${PINK}">${all.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
+  const folds = '<path d="M0-7q-4.500-.5-5 3.500t-5 2.500"/><path d="M-14 5q4-1.500 5.500 1t5 .5"/><path d="M0 12q-4 0-5-3.500"/>';
+  s += `<path d="M-14-1q1-8 8-12" fill="none" stroke="${PINK_L}" stroke-width="2" stroke-linecap="round"/><path d="M0-14V20" stroke="${INK}" stroke-width="1.700"/><g fill="none" stroke="${PINK_D}" stroke-width="1.700" stroke-linecap="round">${folds}<g transform="scale(-1 1)">${folds}</g></g>`;
+  // the hatch lid: slides back off the brain when it opens
+  s += `<g data-lid="1"><circle cx="0" cy="3" r="18.500" fill="${INK}"/><circle cx="0" cy="3" r="16" fill="${OLIVE}"/><path d="M-13-6A16 16 0 0 1 9-10q-13 0-22 4z" fill="${OLIVE_L}"/><circle cx="0" cy="3" r="10.500" fill="none" stroke="${OLIVE_D}" stroke-width="2"/>${star(0, 3, 7.5, CREAM)}<rect x="-6" y="16" width="12" height="5" rx="2" fill="${BRASS}" stroke="${INK}" stroke-width="1.500"/></g>`;
+  return s;
+};
+function star(cx, cy, r, fill) {
+  const pts = Array.from({ length: 10 }, (_, i) => { const q = i % 2 ? r * 0.42 : r, a = (Math.PI * i) / 5; return `${(cx + q * Math.sin(a)).toFixed(1)},${(cy - q * Math.cos(a)).toFixed(1)}`; });
+  return `<polygon points="${pts.join(' ')}" fill="${fill}"/>`;
+}
+const shadow = (w = 21, y = 24) => `<ellipse cx="2" cy="${y}" rx="${w}" ry="6" fill="${INK}" opacity=".35"/>`;
+const bot = (c) => `${shadow()}<rect x="-19" y="11" width="38" height="13" rx="6.500" fill="${INK}"/><rect x="-22" y="-21" width="44" height="38" rx="10" fill="${INK}"/><rect x="-18.500" y="-17.500" width="37" height="31" rx="7" fill="${c}"/><path d="M-18.500-10q0-7.500 7-7.500h23q7 0 7 7.500-18-5-37 0z" fill="#fff" opacity=".25"/><rect x="-13" y="-9" width="26" height="12" rx="6" fill="${INK}"/><circle cx="-5.500" cy="-3" r="3.200" fill="${CREAM}"/><circle cx="5.500" cy="-3" r="3.200" fill="${CREAM}"/><path d="M0-21v-6" stroke="${INK}" stroke-width="3.500"/><circle cx="0" cy="-28" r="3.800" fill="${BRASS}" stroke="${INK}" stroke-width="1.500"/><path d="M-6 8h12" stroke="${INK}" stroke-width="2.500" stroke-linecap="round"/>`;
+const sign = () => `${shadow(14, 26)}<rect x="-4" y="-6" width="8" height="33" fill="${WOOD_D}"/><path d="M-26-22h40l13 12-13 12h-40z" fill="${INK}"/><path d="M-22.500-18.500h35l9 8.500-9 8.500h-35z" fill="${BRASS}"/><path d="M-17-13h24M-17-7h17" stroke="${WOOD_D}" stroke-width="2.500" stroke-linecap="round"/>`;
+const tote = () => `${shadow(23)}<rect x="-24" y="10" width="48" height="15" rx="7" fill="${INK}"/><path d="M-17 17.500h34" stroke="#5f664f" stroke-width="6" stroke-dasharray="4 3"/><rect x="-21" y="-12" width="42" height="26" rx="7" fill="${INK}"/><rect x="-18" y="-9" width="36" height="20" rx="5" fill="#d9775a"/><rect x="-10" y="-5" width="20" height="9" rx="4.500" fill="${INK}"/><circle cx="-4" cy="-.5" r="2.600" fill="${CREAM}"/><circle cx="4" cy="-.5" r="2.600" fill="${CREAM}"/><path d="M-21-6h-6v-14M21-6h6v-14" fill="none" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><g data-load="1"></g>`;
+const crate = (kind) => `<rect x="-19" y="-19" width="40" height="42" rx="4" fill="${INK}" opacity=".35"/><rect x="-20" y="-20" width="40" height="40" rx="4" fill="${INK}"/><rect x="-17" y="-17" width="34" height="34" rx="2" fill="${kind === 'p' ? '#c9b487' : WOOD}"/>${kind === 'p'
+  ? `<path d="M-17-9h34M-17 9h34" stroke="#a08a5c" stroke-width="2"/><circle r="11.500" fill="${CREAM}"/><path d="M0-8V8M-8 0H8" stroke="#2f7f78" stroke-width="5.500"/>`
+  : `<path d="M-17-6h34M-17 6h34" stroke="${WOOD_D}" stroke-width="2"/><path d="M-9-3Q-9-9 0-9t9 6q0 7-9 14-9-7-9-14z" fill="#e7d3e0"/><path d="M-9-3Q-9-9 0-9t9 6q-9 4-18 0z" fill="#b2618f"/><path d="M0-9q-6-3-6-7M0-9q0-5 1-8M0-9q5-3 7-7" stroke="${OLIVE_L}" stroke-width="3" fill="none" stroke-linecap="round"/>`}`;
+const bird = () => `${shadow(10, 27)}<rect x="-3.500" y="4" width="7" height="24" fill="${WOOD_D}"/><rect x="-12" y="2" width="24" height="5" rx="2" fill="${WOOD_D}" stroke="${INK}" stroke-width="1.500"/><g data-bird="1"><path d="M12-2l13 7-3-10-9-4z" fill="#59605f" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M-13-13q0-8 8-8 7 0 8 7 9 1 12 9-3 9-14 9-12 0-14-17z" fill="#b9bdb6" stroke="${INK}" stroke-width="2"/><path d="M-1-9q9-1 14 6-9 5-14-6z" fill="#59605f"/><path d="M-2-4l8 5" stroke="${CREAM}" stroke-width="2.500"/><path d="M-13-15l-8 2 8 3z" fill="${BRASS}" stroke="${INK}" stroke-width="1.500"/><circle cx="-7" cy="-15" r="1.900" fill="${INK}"/></g>`;
+const boat = () => `<path d="M-28-24h44q14 10 14 24t-14 24h-44z" fill="${INK}"/><path d="M-24-20h38q12 9 12 20t-12 20h-38z" fill="${WOOD}"/><path d="M-12-20v40M0-20v40M12-20v40" stroke="${WOOD_D}" stroke-width="2"/>`;
+const PIECES = { tank, bot, sign, tote, crate, bird };
+const avatar = (p) => `<svg viewBox="-34 -36 68 68" aria-hidden="true">${!p ? '' : p.kind === 'sign' ? sign() : p.kind === 'tote' ? tote() : p.kind === 'bird' ? bird() : p.kind === 'tank' ? tank().replace(/<g data-lid.*$/, '') : bot(p.color)}</svg>`;
+
+// ---------- the ground
+function ground(level) {
+  let s = `<rect width="${W * T}" height="${H * T}" fill="#4a5733"/>`;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const n = (y * 5 + x * 3) % 4;
+    if (n) s += `<rect x="${x * T}" y="${y * T}" width="${T}" height="${T}" fill="${['', '#505e38', '#465330', '#4d5b36'][n]}"/>`;
+    if ((x * 7 + y * 11) % 5 === 0) s += `<path d="M${x * T + 14} ${y * T + 46}l3-9 3 9M${x * T + 42} ${y * T + 22}l3-8 3 8" stroke="#66763f" stroke-width="2.500" fill="none" stroke-linecap="round"/>`;
+  }
+  // river, always between columns 4 and 5
+  const l = 4 * T, r = 6 * T, b = H * T, bank = (dx, w) => `M${l + dx} -4q-9 64 0 128t0 128 0 128 0 140H${r - dx}q9-70 0-140t0-128 0-128 0-128z`;
+  s += `<path d="${bank(-5)}" fill="#c2a878"/><path d="${bank(2)}" fill="#2f5f66"/><path d="${bank(16)}" fill="#3b7077"/>`;
+  for (let i = 0; i < 9; i++) s += `<path d="M${l + 26 + ((i * 37) % 62)} ${18 + i * 57}q9-6 18 0t18 0" stroke="#7fb3b1" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>`;
+  // roads, joined to whatever road-like square is next to them
+  const roadish = (x, y) => ',=GFoS'.includes(tile(level, x, y));
+  const road = (w, c) => { let d = ''; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (',GFoS'.includes(tile(level, x, y))) { d += `<circle cx="${mid(x)}" cy="${mid(y)}" r="${w / 2}"/>`; if (roadish(x + 1, y)) d += `<rect x="${mid(x)}" y="${mid(y) - w / 2}" width="${T}" height="${w}"/>`; if (roadish(x, y + 1)) d += `<rect x="${mid(x) - w / 2}" y="${mid(y)}" width="${w}" height="${T}"/>`; if (tile(level, x - 1, y) === '=') d += `<rect x="${mid(x) - T}" y="${mid(y) - w / 2}" width="${T}" height="${w}"/>`; } return `<g fill="${c}">${d}</g>`; };
+  s += road(44, ROAD_D) + road(38, ROAD);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = tile(level, x, y), cx = mid(x), cy = mid(y);
+    if (t === 'o' || t === 'S') s += `<rect x="${x * T + 3}" y="${y * T + 3}" width="58" height="58" rx="5" fill="${WOOD_D}"/><path d="M${x * T + 6} ${y * T + 13}h52v8h-52zM${x * T + 6} ${y * T + 24}h52v8h-52zM${x * T + 6} ${y * T + 35}h52v8h-52zM${x * T + 6} ${y * T + 46}h52v8h-52z" fill="${WOOD}"/>`;
+    if (t === 'S') s += `<g transform="translate(${cx} ${cy})"><rect x="-27" y="-27" width="54" height="54" rx="4" fill="${BRASS}"/><path d="M-27 1L1-27h18L-27 19zM-19 27L27-19V-1L-1 27zM17 27l10-10v10zM-27-17l10-10h-10z" fill="${INK}"/><rect x="-13" y="-7" width="26" height="14" rx="4" fill="${INK}"/><path d="M0 0l9-13" stroke="${CREAM}" stroke-width="4" stroke-linecap="round"/><circle cx="9" cy="-13" r="4.500" fill="${PINK}"/></g>`;
+    if (t === 'F') s += `<g transform="translate(${cx} ${cy})"><circle r="26" fill="${INK}"/><circle r="22" fill="#8b8f7a"/><circle r="15" fill="none" stroke="#6f7361" stroke-width="3"/><path d="M-4 12V-34" stroke="${INK}" stroke-width="5.500" stroke-linecap="round"/><path d="M-2-34l30 9-30 11z" fill="${PINK}" stroke="${INK}" stroke-width="2.500" stroke-linejoin="round"/></g>`;
+  }
+  return s;
+}
+function bridge(level, broken) {
+  let s = '';
+  for (let y = 0; y < H; y++) if (tile(level, 4, y) === '=') {
+    const y0 = y * T + 9, x0 = 4 * T - 12;
+    const span = (x, w) => { let p = `<rect x="${x}" y="${y0 - 3}" width="${w}" height="52" fill="${INK}"/>`; const n = Math.round(w / 14), k = w / n; for (let i = 0; i < n; i++) p += `<rect x="${(x + i * k + 1.2).toFixed(1)}" y="${y0 + 2}" width="${(k - 2.4).toFixed(1)}" height="42" fill="${i % 2 ? WOOD : '#a9824f'}"/>`; return p + `<path d="M${x} ${y0 - 1}h${w}M${x} ${y0 + 47}h${w}" stroke="${BRASS_D}" stroke-width="4"/>`; };
+    s += broken ? span(x0, 57) + span(6 * T - 45, 57) + `<path d="M${x0 + 57} ${y0 + 6}l9 4-7 5M${x0 + 57} ${y0 + 30}l11-3-8 9M${6 * T - 45} ${y0 + 14}l-10 4 9 5M${6 * T - 45} ${y0 + 36}l-8 2" stroke="${WOOD}" stroke-width="5" fill="none"/>` : span(x0, 2 * T + 24);
+  }
+  return s;
+}
+function tall(level) { // things that stand up: trees, the mill
+  let s = '';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tile(level, x, y) === 'T') {
+    const k = ((x * 13 + y * 7) % 3) - 1, cx = mid(x) + k * 3, cy = mid(y);
+    s += `<g transform="translate(${cx} ${cy})"><ellipse cx="5" cy="8" rx="27" ry="24" fill="${INK}" opacity=".35"/><circle r="26" fill="#26311b"/><circle cx="-4" cy="-4" r="20" fill="#364523"/><circle cx="-5" cy="-6" r="17" fill="#3d4d28"/><circle cx="-8" cy="-10" r="9" fill="#526536"/></g>`;
+  }
+  if (level.map[0][7] === '#') s += `<g transform="translate(${7 * T} 0)"><rect x="5" y="34" width="118" height="92" fill="${INK}"/><rect x="10" y="38" width="108" height="83" fill="#8b7a62"/><path d="M10 60h108M10 82h108M10 104h108M34 38v22M80 38v22M56 60v22M102 60v22M34 82v22M80 82v22" stroke="#6d5f4b" stroke-width="2.500"/><path d="M-3 46L64 0l67 46z" fill="${INK}"/><path d="M9 41L64 5l55 36z" fill="#7d3f36"/><path d="M9 41L64 5v36z" fill="#97503f"/><rect x="50" y="78" width="30" height="43" rx="3" fill="${INK}"/><rect x="54" y="82" width="22" height="39" fill="${WOOD_D}"/><rect x="88" y="62" width="22" height="20" rx="2" fill="${INK}"/><rect x="91" y="65" width="16" height="14" fill="#f6c98a"/><g transform="translate(6 88)"><circle r="27" fill="${INK}"/><circle r="22" fill="none" stroke="${WOOD}" stroke-width="6"/><path d="M0-24V24M-24 0H24M-17-17l34 34M17-17l-34 34" stroke="${WOOD}" stroke-width="4"/><circle r="5" fill="${BRASS}"/></g></g>`;
+  return s;
+}
+
+// the squares a mockingbird can see into
+function watchedArea(level) {
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && birdNear(level, { x, y });
+  let fill = '', edge = '';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (on(x, y)) {
+    const X = x * T, Y = y * T;
+    fill += `M${X} ${Y}h${T}v${T}h-${T}z`;
+    if (!on(x, y - 1) && y) edge += `M${X} ${Y}h${T}`; if (!on(x, y + 1)) edge += `M${X} ${Y + T}h${T}`; if (!on(x - 1, y) && x) edge += `M${X} ${Y}v${T}`; if (!on(x + 1, y)) edge += `M${X + T} ${Y}v${T}`;
+  }
+  return fill ? `<path d="${fill}" fill="${PINK}" opacity=".34"/><path d="${edge}" stroke="${PINK}" stroke-width="4" stroke-dasharray="10 8" fill="none" stroke-linecap="round"/>` : '';
+}
+
+// ---------- the view
+const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+
+function createView(svg, { calm = () => false } = {}) {
+  let game, angle = 0, pos = { x: 0, y: 0 }, lid = 0, alive = 0;
+  const $ = (id) => svg.querySelector(`[data-l="${id}"]`);
+  const put = (el, x, y, rest = '') => el && el.setAttribute('transform', `translate(${mid(x).toFixed(2)} ${mid(y).toFixed(2)})${rest}`);
+  const view = { fast: false };
+
+  function tween(ms, fn) {
+    const mine = alive;
+    if (calm()) ms = Math.min(ms, 1);
+    return new Promise((done) => {
+      const t0 = performance.now();
+      const frame = (now) => { if (mine !== alive) return done(); const k = Math.min(1, Math.max(0, (now - t0) / ms)); fn(ease(k)); k < 1 ? requestAnimationFrame(frame) : done(); };
+      requestAnimationFrame(frame);
+    });
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, calm() ? Math.min(ms, 120) : ms));
+
+  view.load = (g) => {
+    alive++; game = g; pointed = ''; angle = g.state.tank.dir * 90;
+    const { level } = g;
+    svg.innerHTML = `<defs><mask id="lamp"><rect width="${W * T}" height="${H * T}" fill="#fff"/><g data-l="holes"></g></mask></defs>
+      ${ground(level)}<g data-l="bridge"></g>${watchedArea(level)}<g data-l="crates"></g>${tall(level)}<g data-l="gate"></g><g data-l="links"></g><g data-l="folk"></g><g data-l="boat"></g><g data-l="tote"></g><g data-l="tank">${tank()}</g><g data-l="mist"></g><g data-l="dim"></g><g data-l="talk"></g><g data-l="rings"></g><g data-l="fx"></g>`;
+    view.sync(g);
+  };
+  // Light up the squares a sentence is about. With `dim`, everything else goes dark.
+  let pointed = '';
+  view.point = (at = [], dim = false) => {
+    const key = JSON.stringify([at, dim]); if (key === pointed) return; pointed = key;
+    $('holes').innerHTML = at.map(([x, y]) => `<circle cx="${mid(x)}" cy="${mid(y)}" r="44" fill="#000"/>`).join('');
+    $('dim').innerHTML = dim ? `<rect width="${W * T}" height="${H * T}" fill="${INK}" opacity=".62" mask="url(#lamp)"/>` : '';
+    $('rings').innerHTML = at.map(([x, y]) => `<circle class="ping" cx="${mid(x)}" cy="${mid(y)}" r="38" fill="none" stroke="${CREAM}" stroke-width="5"/>`).join('');
+    $('talk').setAttribute('opacity', dim && !at.some(([x, y]) => game.level.speakers.some((p) => p.x === x && p.y === y)) ? 0.25 : 1);
+  };
+  const placeTank = () => { put($('tank'), pos.x, pos.y, ` rotate(${angle.toFixed(1)})`); };
+  const setLid = (k) => { lid = k; const el = $('tank').querySelector('[data-lid]'); el.setAttribute('transform', `translate(0 ${(k * 21).toFixed(1)}) scale(1 ${(1 - k * 0.62).toFixed(2)})`); };
+
+  view.sync = (g) => {
+    game = g;
+    const { level, state } = g;
+    pos = { x: state.tank.x, y: state.tank.y };
+    angle += (((state.tank.dir * 90 - angle) % 360) + 540) % 360 - 180;
+    placeTank(); setLid(state.hatch ? 1 : 0);
+    $('bridge').innerHTML = bridge(level, level.id === 'ask');
+    $('crates').innerHTML = crates(state.crates);
+    $('tote').innerHTML = state.tote ? tote() : ''; if (state.tote) put($('tote'), state.tote.x, state.tote.y);
+    $('folk').innerHTML = level.speakers.filter((p) => !(p.pilot && state.ferried)).map((p) => `<g transform="translate(${mid(p.x)} ${mid(p.y)})">${p.kind === 'sign' ? sign() : bot(p.color)}</g>`).join('')
+      + level.birds.map((b) => `<g transform="translate(${mid(b.x)} ${mid(b.y)})" data-b="${b.x},${b.y}">${bird()}</g>`).join('');
+    $('boat').innerHTML = level.ferry ? boatAt(level, state.ferried ? 5 : 4, state.ferried) : '';
+    $('gate').innerHTML = gate(level, state.gateOpen ? 1 : 0);
+    $('mist').innerHTML = (level.mist && !state.gapShown) ? `<g opacity=".93">${level.mist.map(([x, y], i) => `<g fill="${i % 3 ? '#b4c0b9' : '#c3cdc6'}" transform="translate(${mid(x)} ${mid(y)})"><circle cx="-20" cy="${i % 2 ? 6 : -4}" r="27"/><circle cx="16" cy="${i % 2 ? -8 : 7}" r="31"/><circle cx="2" cy="${i % 2 ? 16 : -15}" r="22"/></g>`).join('')}</g>` : '';
+    $('links').innerHTML = links(g);
+    $('talk').innerHTML = talk(g);
+    $('fx').innerHTML = '';
+  };
+  const crates = (list) => list.map((c) => `<g transform="translate(${mid(c.x)} ${mid(c.y)})">${crate(c.kind)}</g>`).join('');
+  const boatAt = (level, x, manned) => `<g data-boat="1" transform="translate(${mid(x)} ${mid(level.ferry.y)})">${boat()}${manned ? pilotOn(level) : ''}</g>`;
+  const pilotOn = (level) => `<g transform="translate(-19 15) scale(.42)">${bot(level.speakers.find((p) => p.pilot).color)}</g>`;
+  const gate = (level, k) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tile(level, x, y) === 'G') return `<g transform="translate(${mid(x)} ${mid(y)})"><path d="M-18 0L${-18 + 44 * Math.cos(k * 1.35)} ${-44 * Math.sin(k * 1.35)}" stroke="${INK}" stroke-width="12" stroke-linecap="round"/><path d="M-18 0L${-18 + 44 * Math.cos(k * 1.35)} ${-44 * Math.sin(k * 1.35)}" stroke="${CREAM}" stroke-width="7"/><path d="M-18 0L${-18 + 44 * Math.cos(k * 1.35)} ${-44 * Math.sin(k * 1.35)}" stroke="#d9534a" stroke-width="7" stroke-dasharray="8 8"/><rect x="-30" y="-14" width="17" height="30" rx="4" fill="${INK}"/><rect x="-27" y="-11" width="11" height="24" rx="2" fill="${k ? TEAL : BRASS}"/></g>`; return ''; };
+  function links(g) { // who told whom: a loop between the signs, a line to the river for the one who looked
+    const by = Object.fromEntries(g.level.speakers.map((p) => [p.id, p]));
+    return g.level.speakers.filter((p) => g.state.asked[p.id] && !(p.pilot && g.state.ferried)).map((p) => {
+      const to = p.heardFrom ? by[p.heardFrom] : p.looked ? { x: 4.1, y: 1.4 } : null;
+      if (!to) return '';
+      const ax = mid(p.x), ay = mid(p.y), bx = mid(to.x), by2 = mid(to.y), nx = (ay - by2) * 0.22, ny = (bx - ax) * 0.22;
+      return `<path d="M${ax} ${ay}Q${(ax + bx) / 2 + nx} ${(ay + by2) / 2 + ny} ${bx} ${by2}" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 14" opacity=".7"/><path d="M${ax} ${ay}Q${(ax + bx) / 2 + nx} ${(ay + by2) / 2 + ny} ${bx} ${by2}" fill="none" stroke="${p.looked ? TEAL : PINK}" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 14"/>`;
+    }).join('');
+  }
+  const talk = ({ level, state }) => level.speakers.filter((p) => !(p.pilot && state.ferried) && !(level.id === 'order' && state.gateOpen)).map((p) => {
+    const b = p.bubble, asked = state.asked[p.id], text = asked && b.asked ? b.asked : b.text, w = text.length * 10.1 + 24 + (b.crate ? 38 : 0), cx = Math.min(W * T - w / 2 - 4, Math.max(w / 2 + 4, mid(b.x))), cy = mid(b.y);
+    const fill = asked && b.asked ? (p.looked ? TEAL : PINK) : CREAM, px = mid(p.x), py = mid(p.y), len = Math.hypot(px - cx, py - cy) || 1, tx = px - ((px - cx) / len) * 24, ty = py - ((py - cy) / len) * 24;
+    const nx = (-(py - cy) / len) * 9, ny = ((px - cx) / len) * 9, sx = Math.max(cx - w / 2 + 14, Math.min(cx + w / 2 - 14, px)), sy = cy;
+    const tail = `M${(sx + nx).toFixed(1)} ${(sy + ny).toFixed(1)}L${tx.toFixed(1)} ${ty.toFixed(1)}L${(sx - nx).toFixed(1)} ${(sy - ny).toFixed(1)}z`;
+    return `<path d="${tail}" fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><rect x="${cx - w / 2 - 3}" y="${cy - 21}" width="${w + 6}" height="42" rx="13" fill="${INK}"/><path d="${tail}" fill="${fill}"/><rect x="${cx - w / 2}" y="${cy - 18}" width="${w}" height="36" rx="10" fill="${fill}"/><text x="${cx - (b.crate ? 19 : 0)}" y="${cy + 7}" text-anchor="middle" font-family="Source Sans 3,system-ui,sans-serif" font-weight="600" font-size="21" fill="#1b1d14">${text}</text>${b.crate ? `<g transform="translate(${cx + w / 2 - 25} ${cy}) scale(.72)">${crate(b.crate)}</g>` : ''}`;
+  }).join('');
+
+  // ---------- playing events
+  const PLAY = {
+    async turn({ dir }) { const a = angle, d = (((dir * 90 - a) % 360) + 540) % 360 - 180; if (!d) return; await tween(90, (k) => { angle = a + d * k; placeTank(); }); },
+    async move({ x, y, dir }) { await PLAY.turn({ dir }); const p = { ...pos }; await tween(150, (k) => { pos = { x: p.x + (x - p.x) * k, y: p.y + (y - p.y) * k }; placeTank(); }); },
+    async bump({ dir }) { const p = { ...pos }, d = [[0, -1], [1, 0], [0, 1], [-1, 0]][dir]; await tween(140, (k) => { const b = Math.sin(k * Math.PI) * 0.09; pos = { x: p.x + d[0] * b, y: p.y + d[1] * b }; placeTank(); }); },
+    async hatch({ open }) { const a = lid, b = open ? 1 : 0; await tween(200, (k) => setLid(a + (b - a) * k)); },
+    async shot({ x, y }) {
+      const fx = $('fx'), a = { ...pos };
+      fx.innerHTML = `<g data-q="1"><circle r="17" fill="${INK}"/><circle r="14" fill="${PINK}"/><path d="M-4.500-4.500q0-4.500 4.700-4.500t4.700 4.200q0 2.800-2.800 4-2 1-2 3.300" fill="none" stroke="${INK}" stroke-width="3.400" stroke-linecap="round"/><circle cy="7.500" r="2.200" fill="${INK}"/></g>`;
+      const q = fx.querySelector('[data-q]');
+      await tween(110 + 70 * Math.hypot(x - a.x, y - a.y), (k) => put(q, a.x + (x - a.x) * k, a.y + (y - a.y) * k));
+      await tween(160, (k) => put(q, x, y, ` scale(${1 + k * 0.7})`)); fx.innerHTML = '';
+    },
+    async haul({ frames }) {
+      view.point();
+      const el = $('tote'); let n = 0, last = frames[0].crates;
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1], b = frames[i];
+        if (b.crates !== last) { last = b.crates; $('crates').innerHTML = crates(b.crates); el.querySelector('[data-load]').innerHTML = b.load ? `<g transform="translate(0 -26) scale(.8)">${crate(b.load)}</g>` : ''; if (!b.load) n++; }
+        const ms = view.fast ? 14 : Math.max(34, 105 - n * 18);
+        if (a.x !== b.x || a.y !== b.y) await tween(ms, (k) => put(el, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)); else if (!view.fast) await wait(n < 4 ? 130 : 40);
+      }
+      view.fast = false;
+    },
+    async gate() { await tween(500, (k) => { $('gate').innerHTML = gate(game.level, k); }); },
+    async fall() {
+      $('mist').innerHTML = ''; const p = { ...pos }, el = $('tank');
+      await tween(260, (k) => { pos = { x: p.x + 0.55 * k, y: p.y }; placeTank(); });
+      await tween(420, (k) => put(el, pos.x, pos.y + k * 0.15, ` rotate(${angle + k * 38}) scale(${1 - k * 0.55})`));
+      $('fx').innerHTML = `<g transform="translate(${mid(pos.x)} ${mid(pos.y)})"><circle r="24" fill="none" stroke="${CREAM}" stroke-width="5"/><circle r="38" fill="none" stroke="#7fb3b1" stroke-width="4"/><path d="M-14-18q-6-14-16-16M12-20q4-14 16-18M0-22v-20" stroke="${CREAM}" stroke-width="5" stroke-linecap="round" fill="none"/></g>`;
+      await wait(500);
+    },
+    async sing({ x, y }) {
+      const note = (dx, dy, k) => `<g transform="translate(${mid(x) + dx} ${mid(y) + dy - k * 26})"><path d="M0 0v-19l13-4v18" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/><ellipse cx="-4" cy="1" rx="8" ry="6.500" fill="${INK}"/><ellipse cx="9" cy="-4" rx="8" ry="6.500" fill="${INK}"/><path d="M0 0v-19l13-4v18" fill="none" stroke="${PINK}" stroke-width="3.500" stroke-linejoin="round"/><ellipse cx="-4" cy="1" rx="5.500" ry="4" fill="${PINK}"/><ellipse cx="9" cy="-4" rx="5.500" ry="4" fill="${PINK}"/></g>`;
+      await tween(700, (k) => { $('fx').innerHTML = note(-30, -20, k) + note(4, -34, k) + note(32, -14, k); }); await wait(350);
+    },
+    async ferry({ y }) {
+      const fx = $('folk'), pilot = game.level.speakers.find((p) => p.pilot), p = { ...pos };
+      fx.innerHTML = game.level.speakers.filter((s) => s !== pilot).map((s) => `<g transform="translate(${mid(s.x)} ${mid(s.y)})">${s.kind === 'sign' ? sign() : bot(s.color)}</g>`).join('') + game.level.birds.map((b) => `<g transform="translate(${mid(b.x)} ${mid(b.y)})">${bird()}</g>`).join(''); $('talk').innerHTML = '';
+      const b = $('boat'); b.innerHTML = boatAt(game.level, 4, true);
+      const face = angle, turn = (((90 - face) % 360) + 540) % 360 - 180;
+      await tween(320, (k) => { angle = face + turn * k; pos = { x: p.x + (4 - p.x) * k, y: p.y + (y - p.y) * k }; placeTank(); });
+      await tween(900, (k) => { b.firstElementChild.setAttribute('transform', `translate(${mid(4 + k)} ${mid(y)})`); pos = { x: 4 + k, y }; placeTank(); });
+      await tween(260, (k) => { pos = { x: 5 + k, y }; placeTank(); });
+    },
+    async win() { const s = [...Array(8).keys()]; await tween(600, (k) => { $('fx').innerHTML = `<g transform="translate(${mid(pos.x)} ${mid(pos.y)})">${s.map((i) => `<g transform="rotate(${i * 45}) translate(0 ${-20 - 34 * k}) scale(${1.2 - k * 0.5})">${star(0, 0, 11, i % 2 ? BRASS : PINK)}</g>`).join('')}</g>`; }); },
+    async spoiled() { await wait(350); },
+  };
+  view.play = async (events, next, onSay) => {
+    game = next; const mine = alive;
+    for (const e of events) { if (mine !== alive) return; if (e.type === 'say') onSay(e); else await PLAY[e.type](e); }
+  };
+
+  view.stop = () => { alive++; };
+  return view;
+}
+return { T, PIECES, avatar, createView };
+})();
+
+// ===== app.js
+(() => {
+// Buttons, keys, taps and words around the board.
+
+const $ = (id) => document.getElementById(id);
+const root = $('app'), board = $('board'), panel = $('panel');
+const calmQuery = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const view = createView(board, { calm: () => calmQuery.matches });
+const ME = { kind: 'tank', name: 'You' }, TOTE = { kind: 'tote', name: 'Tote' };
+
+// scene: 'why' (the mistake this puzzle is about), 'guide' (walk-through), 'play', 'fail', 'win', 'help'
+let game = null, scene = '', page = 0, busy = false, doing = '', line = null, queue = [], nextKey = null, done = [];
+let before = 'play', card = { which: 'any', stop: 'blank' }, bag = [];
+
+// ---------- running an action
+async function run(action) {
+  if (busy || !game || game.over) return false;
+  const r = act(game, action);
+  busy = true; doing = action.type; root.dataset.busy = '1'; line = null; game = r.game; paint();
+  await view.play(r.events, game, (e) => { line = e; paintLine(); });
+  if (game !== r.game) return false; // left the puzzle while it was playing
+  busy = false; root.dataset.busy = ''; view.sync(game);
+  if (game.over) { queue = []; nextKey = null; if (game.over.type === 'win' && !done.includes(game.levelIndex)) done.push(game.levelIndex); show(game.over.type); } else paint();
+  return true;
+}
+const speaker = (id) => (id === 'tote' ? TOTE : id ? game.level.speakers.find((p) => p.id === id) : ME);
+
+async function drive(route, then) {
+  if (route.note) { line = { who: null, text: route.note }; paintLine(); return; }
+  const mine = (queue = [...route.dirs]);
+  while (mine.length && queue === mine) {
+    const before = game.state.tank;
+    if (!(await run({ type: 'move', dir: mine.shift() })) || game.over || scene !== 'play') return;
+    if (before.x === game.state.tank.x && before.y === game.state.tank.y) return;
+  }
+  if (queue === mine && then) await then();
+}
+function goTo(p) {
+  if (p.source) return drive(routeToward(game, p.id), () => run({ type: 'ask', id: p.id }));
+  if (game.level.id === 'order') { line = { who: p.id, text: 'Three crates of medicine, please. They have a plus on them.' }; return paintLine(); }
+  return drive(p.id === 'skip' ? routeTo(game, 3, 6) : routeToward(game, p.id, true));
+}
+
+function show(name) {
+  scene = name; paint(); panel.scrollTop = 0;
+  const f = panel.querySelector('[data-focus]') || $('bar').querySelector('[data-focus]');
+  (f || board).focus({ preventScroll: true });
+}
+function start(i) {
+  view.stop(); busy = false; root.dataset.busy = ''; queue = []; nextKey = null; line = null; page = 0; bag = [];
+  card = { which: 'any', stop: 'blank' };
+  game = newGame(i); $('title').hidden = true; root.hidden = false;
+  view.load(game); show('why');
+}
+function home() { view.stop(); busy = false; root.dataset.busy = ''; game = null; root.hidden = true; $('title').hidden = false; paintPicks(); $('play').focus({ preventScroll: true }); }
+
+const PRESS = {
+  hatch: () => run({ type: 'hatch' }),
+  ask: () => run({ type: 'ask' }),
+  send: () => { scene = 'play'; run({ type: 'order', card: { ...card } }); },
+  give: () => run({ type: 'hand', items: game.state.carry.filter((i) => bag.includes(i)) }),
+  fast: () => { view.fast = true; },
+  begin: () => show('guide'),
+  page: () => { page += 1; show(page < game.level.guide.length ? 'guide' : 'play'); },
+  retry: () => { game = tryAgain(game); line = null; bag = []; view.sync(game); show('play'); },
+  help: () => { if (!game.over && scene !== 'help') { before = scene; show('help'); } },
+  close: () => show(before), home,
+  again: () => start(game.levelIndex),
+  next: () => (game.levelIndex + 1 < LEVELS.length ? start(game.levelIndex + 1) : home()),
+};
+
+// ---------- painting
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const btn = (go, text, cls = '', more = '') => `<button type="button" data-go="${go}" class="${cls}" ${more}>${text}</button>`;
+const quoted = (t) => esc(`“${t}”`);
+const chat = (c) => `<div class="chat"><p class="you"><b>You type</b>${esc(c.you)}</p><p class="ai"><b>The AI</b>${esc(c.ai)}</p></div>`;
+const lastPage = () => scene === 'guide' && page === game.level.guide.length - 1;
+const nowHint = () => (scene === 'guide' ? game.level.guide[page] : hint(game));
+
+function paint() {
+  if (!game) return;
+  const { level, state } = game, h = nowHint(), playing = scene === 'play', hauling = busy && doing === 'order', ready = level.hatch && state.hatch && beside(game, 'bell');
+  root.dataset.scene = scene; root.dataset.tool = level.id;
+  $('name').textContent = level.name; $('count').textContent = `Puzzle ${game.levelIndex + 1} of ${LEVELS.length}`;
+  $('goal').textContent = level.goal;
+  $('bar').innerHTML = scene === 'guide' ? (level.id === 'order' && lastPage() ? btn('send', 'Send it', 'pink wide', 'data-focus') : btn('page', lastPage() ? 'Start' : 'Next', 'pink wide', 'data-focus'))
+    : hauling ? btn('fast', 'Speed Tote up', 'wide')
+      : playing && level.id === 'order' && !state.gateOpen && !busy ? btn('send', 'Send Tote', 'pink wide')
+        : playing && level.id === 'ask' && !state.ferried ? btn('ask', 'Fire the question<kbd>F</kbd>', 'wide keys')
+        : playing && level.hatch && !state.ferried ? (ready ? btn('give', 'Hand it to Bell', 'pink') : '') + btn('hatch', `${state.hatch ? 'Close the hatch' : 'Open the hatch'}<kbd>H</kbd>`, `${ready ? '' : 'wide '}${state.hatch ? 'on' : h.hatch ? 'pink glow' : ''}`, `aria-pressed="${state.hatch}"`) : '';
+  $('bar').classList.toggle('after', !!$('bar').querySelector('[data-go=send],[data-go=give]'));
+  view.point(busy || !(playing || scene === 'guide') ? [] : h.at || [], scene === 'guide');
+  board.setAttribute('aria-label', `Game board. ${describe()}`);
+  panel.innerHTML = (SCENES[scene] || TOOLS[level.id])();
+  panel.classList.toggle('glow', !busy && !!h.panel && (playing || scene === 'guide'));
+  paintLine();
+}
+function describe() {
+  const { tank, hatch } = game.state, dirs = ['up', 'right', 'down', 'left'];
+  return `The tank is at column ${tank.x + 1}, row ${tank.y + 1}, facing ${dirs[tank.dir]}${game.level.hatch ? `, hatch ${hatch ? 'open' : 'closed'}` : ''}. ${speakersOf(game).map((p) => `${p.name} is at column ${p.x + 1}, row ${p.y + 1} and says ${quotedPlain(p)}`).join('. ')}`;
+}
+const quotedPlain = (p) => `“${game.state.asked[p.id] && p.source ? p.source : p.says || p.bubble.text + (p.bubble.crate ? ' the medicine crates' : '')}”`;
+
+// The strip under the board: what somebody just said, then the one thing to do next.
+function paintLine() {
+  if (!game) return;
+  const hauling = busy && doing === 'order', p = line ? speaker(line.who) : hauling ? TOTE : ME;
+  $('face').innerHTML = avatar(p);
+  $('says').textContent = line ? (line.who ? `${p.name.split(',')[0]}: “${line.text}”` : line.text) : '';
+  $('next').textContent = hauling ? `“${orderText()}” On it!` : busy ? '' : nowHint().text;
+}
+const orderText = () => `Bring ${CARD.which.options.find((o) => o.id === card.which).text}.${card.stop === 'blank' ? '' : ` Stop ${CARD.stop.options.find((o) => o.id === card.stop).text}.`}`;
+
+// What sits below the strip while you play: this puzzle's one tool.
+const TOOLS = {
+  order: () => {
+    if (game.state.gateOpen) return `<p class="paper">${esc(orderText())}</p>`;
+    const first = !game.tries, chips = (k) => `<div class="chips" role="radiogroup" aria-labelledby="ask-${k}"><b id="ask-${k}">${CARD[k].ask}</b>${CARD[k].options.map((o) => `<label class="chip"><input type="radio" name="${k}" id="card-${k}-${o.id}" data-card="${k}" value="${o.id}" ${card[k] === o.id ? 'checked' : ''}><span>${esc(o.short)}</span></label>`).join('')}</div>`;
+    return `<h2 class="cardtitle">Order for Tote</h2><p class="paper" id="paper">${esc(orderText())}</p>${first ? '' : chips('which') + chips('stop')}`;
+  },
+  ask: () => {
+    const { asked, ferried } = game.state, told = game.level.speakers.filter((p) => p.source), dock = atDock(game);
+    if (ferried) return '';
+    return `<h2>${dock ? 'Skip asks: who actually looked?' : 'How do they know?'}</h2><div class="col">${told.map((p) => `<button type="button" class="who ${asked[p.id] ? (p.looked ? 'saw' : 'heard') : ''}" data-${dock && asked[p.id] ? 'tell' : 'ask'}="${p.id}">${avatar(p)}<span><b>${esc(p.name)}</b> ${quoted(asked[p.id] ? p.source : p.says)}${asked[p.id] ? '' : '<small>Not asked yet</small>'}</span></button>`).join('')}</div>`;
+  },
+  share: () => {
+    const { carry, hatch, ferried } = game.state, ready = !ferried && hatch && beside(game, 'bell');
+    return `<h2>${ready ? 'What goes out through the hatch?' : 'Inside your tank'}</h2><div class="items">${carry.map((i) => `<label class="item"><input type="checkbox" id="bag-${i}" data-bag="${i}" ${bag.includes(i) ? 'checked' : ''} ${ready ? '' : 'disabled'}>${ICONS[i]}<span>${esc(ITEMS[i].name)}</span></label>`).join('')}</div>`;
+  },
+};
+const ICONS = {
+  map: '<svg viewBox="0 0 48 40" aria-hidden="true"><path d="M3 7l14-4 14 4 14-4v30l-14 4-14-4-14 4z" fill="#f4ebd8" stroke="#14170f" stroke-width="3" stroke-linejoin="round"/><path d="M17 3v30M31 7v30" stroke="#c9b487" stroke-width="2"/><path d="M7 28q8-14 16-8t18-8" fill="none" stroke="#3b7077" stroke-width="5" stroke-linecap="round"/></svg>',
+  payroll: '<svg viewBox="0 0 48 40" aria-hidden="true"><path d="M8 3h32v34H8z" fill="#f4ebd8" stroke="#14170f" stroke-width="3" stroke-linejoin="round"/><path d="M14 12h10M14 20h10M14 28h10" stroke="#8b8f7a" stroke-width="3" stroke-linecap="round"/><path d="M30 12h4M30 20h4M30 28h4" stroke="#b9504f" stroke-width="4" stroke-linecap="round"/></svg>',
+  keys: '<svg viewBox="0 0 48 40" aria-hidden="true"><circle cx="13" cy="20" r="9" fill="none" stroke="#14170f" stroke-width="9"/><path d="M22 20h22M36 20v9M43 20v7" stroke="#14170f" stroke-width="9" stroke-linecap="round"/><circle cx="13" cy="20" r="9" fill="none" stroke="#dba34a" stroke-width="4.500"/><path d="M22 20h22M36 20v9M43 20v7" stroke="#dba34a" stroke-width="4.500" stroke-linecap="round"/></svg>',
+};
+
+const SCENES = {
+  why: () => { const m = game.level.mistake; return `<h2>The AI mistake in this one</h2>${chat(m)}<p class="lesson">${esc(m.line)}</p><p>${esc(m.here)}</p><div class="row">${btn('begin', 'Show me', 'pink', 'data-focus')}</div>`; },
+  fail: () => `<h2 class="big">${esc(game.over.title)}</h2><p>${esc(game.over.text)}</p><p class="lesson">${esc(game.over.lesson)}</p><div class="row">${btn('retry', game.level.id === 'order' ? 'Fix the order' : 'Try that again', 'pink', 'data-focus')}</div>`,
+  win: () => { const l = game.level, last = game.levelIndex === LEVELS.length - 1; return `<h2 class="big">${esc(l.habit)}</h2><p>${esc(l.fixed.line)}</p>${chat(l.fixed)}<div class="row">${btn('next', last ? 'Finish' : 'Next puzzle', 'pink', 'data-focus')}${btn('again', 'Play it again')}</div>`; },
+  help: () => `<h2 class="big">How to play</h2><p>Tap a square to drive there, or use the arrow keys. The strip under the board always says what to do next.</p><div class="row">${btn('close', 'Back to it', 'pink', 'data-focus')}${btn('again', 'Start this puzzle over')}${btn('home', 'All puzzles')}</div>`,
+};
+function paintPicks() {
+  const all = done.length === LEVELS.length;
+  $('picks').innerHTML = LEVELS.map((l, i) => `<li><button type="button" data-level="${i}"><b>${i + 1}</b><span>${esc(l.name)}<small>${done.includes(i) ? esc(l.habit) : `The mistake: ${esc(l.mistake.line.charAt(0).toLowerCase() + l.mistake.line.slice(1))}`}</small></span></button></li>`).join('');
+  $('play').textContent = all ? 'Play it again' : done.length ? 'Keep playing' : 'Play';
+  $('after').hidden = !all;
+}
+
+// ---------- input
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.level) return start(+d.level);
+  if (b.id === 'play') return start([0, 1, 2].find((i) => !done.includes(i)) ?? 0);
+  if (d.ask) { queue = []; if (!busy && scene === 'play') goTo(speaker(d.ask)); return; }
+  if (d.tell) { run({ type: 'witness', id: d.tell }); return; }
+  if (d.go && (!busy || ['fast', 'home', 'again'].includes(d.go))) PRESS[d.go]();
+});
+document.addEventListener('change', (e) => {
+  const { card: c, bag: b } = e.target.dataset;
+  if (c) { card = { ...card, [c]: e.target.value }; $('paper').textContent = orderText(); }
+  if (b) bag = e.target.checked ? [...bag, b] : bag.filter((i) => i !== b);
+});
+
+board.addEventListener('pointerdown', (e) => { e.preventDefault(); if (scene === 'play') board.focus({ preventScroll: true }); });
+board.addEventListener('pointerup', (e) => {
+  if (!game || game.over || scene !== 'play') return;
+  const r = board.getBoundingClientRect(), x = Math.floor(((e.clientX - r.left) / r.width) * W), y = Math.floor(((e.clientY - r.top) / r.height) * H);
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  if (busy) { queue = []; return; }
+  const p = speakersOf(game).find((s) => s.x === x && s.y === y), { tank, tote } = game.state;
+  if (p) return goTo(p);
+  if (tank.x === x && tank.y === y) return game.level.hatch ? run({ type: 'hatch' }) : undefined;
+  if (tote && tote.x === x && tote.y === y) { line = { who: 'tote', text: 'Send me an order and I’ll do exactly what it says.' }; return paintLine(); }
+  drive(routeTo(game, x, y));
+});
+
+const MOVES = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 };
+document.addEventListener('keydown', (e) => {
+  if (!game || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, on = e.target.tagName;
+  if (k === 'Escape' && scene === 'help') return show(before);
+  if (scene !== 'play' || on === 'INPUT') return; // the buttons and choices use the browser's own keys
+  if (on === 'BUTTON' && (k === ' ' || k === 'Enter')) return;
+  if (k in MOVES) { e.preventDefault(); queue = []; if (busy) { nextKey = MOVES[k]; return; } step(MOVES[k]); return; }
+  if (busy) return;
+  if (k === 'h' && game.level.hatch) { e.preventDefault(); PRESS.hatch(); }
+  if ((k === 'f' || k === ' ') && game.level.id === 'ask') { e.preventDefault(); PRESS.ask(); }
+});
+async function step(dir) {
+  await run({ type: 'move', dir });
+  if (nextKey !== null && scene === 'play' && game && !game.over) { const d = nextKey; nextKey = null; step(d); }
+}
+
+// ---------- begin, keeping your place if the page updates under you
+paintPicks();
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ done, level: game ? game.levelIndex : null }));
+const boot = (s) => { if (s && Array.isArray(s.done)) { done = s.done; paintPicks(); } if (s && Number.isInteger(s.level) && LEVELS[s.level]) start(s.level); };
+if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+})();
+</script>
+</body>
+</html>
