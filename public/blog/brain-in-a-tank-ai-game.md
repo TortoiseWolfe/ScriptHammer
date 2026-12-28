@@ -72,7 +72,7 @@ That's what the armor is for. You decide what goes out through the hatch.
 
 It started as wordplay. Think tanks. What if it was a soft brain in an armored vehicle, solving puzzles?
 
-I also think the way we run the band teaches the same thing. ScriptHammer's [house band](https://scripthammer.com/blog/the-band-wagon-house-band/) is eight robots, and each one has a short file that says who it is and what it never does. That's called a soul file. If you don't know something yet, you leave it blank instead of letting the AI guess.
+I also think the way we run the band teaches the same thing. ScriptHammer's [house band](https://scripthammer.com/blog/how-the-band-records-a-song/) is eight robots, and each one has a short file that says who it is and what it never does. That's called a soul file. If you don't know something yet, you leave it blank instead of letting the AI guess.
 
 ## 🔧 I made mistake number one building it
 
