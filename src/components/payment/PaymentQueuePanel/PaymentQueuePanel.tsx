@@ -7,14 +7,15 @@
  * with their retry counts, a manual "Retry now" affordance (paymentQueue
  * retryFailed + sync), and a destructive "Clear queue" behind a confirmation.
  *
- * The queue API has no change emitter, so we poll getQueue() like
- * OfflineRetryBanner does.
+ * The list is re-read when the queue changes (usePaymentQueueQuery), not on a
+ * timer.
  */
 
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
+import { usePaymentQueueQuery } from '@/hooks/usePaymentQueueQuery';
 import { paymentQueue } from '@/lib/offline-queue/payment-adapter';
 import { DEFAULT_QUEUE_CONFIG } from '@/lib/offline-queue/types';
 import type { PaymentQueueItem } from '@/lib/offline-queue/types';
@@ -25,53 +26,50 @@ import {
 } from '@/lib/offline-queue/storage-quota';
 
 export interface PaymentQueuePanelProps {
-  /** Override the queue-poll interval (ms). */
-  pollIntervalMs?: number;
   className?: string;
   testId?: string;
 }
 
-const DEFAULT_POLL_MS = 5_000;
 const MAX_RETRIES = DEFAULT_QUEUE_CONFIG.maxRetries;
 
 type ConnState = 'online' | 'offline' | 'syncing';
 
+const readQueue = () => paymentQueue.getQueue();
+const NO_ITEMS: PaymentQueueItem[] = [];
+
 export const PaymentQueuePanel: React.FC<PaymentQueuePanelProps> = ({
-  pollIntervalMs = DEFAULT_POLL_MS,
   className = '',
   testId = 'payment-queue-panel',
 }) => {
   const { isOffline } = useOfflineStatus();
-  const [items, setItems] = useState<PaymentQueueItem[]>([]);
+  const queue = usePaymentQueueQuery(readQueue, NO_ITEMS);
+  // A drained payment stays in IndexedDB as status 'completed' (the base queue
+  // keeps it); it is no longer queued, so the panel does not list it.
+  const items = useMemo(
+    () => queue.filter((i) => i.status !== 'completed'),
+    [queue]
+  );
   const [syncing, setSyncing] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [storage, setStorage] = useState<StorageEstimateResult | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      // A drained payment stays in IndexedDB as status 'completed' (the base
-      // queue keeps it); it is no longer queued, so the panel does not list it.
-      const queue = await paymentQueue.getQueue();
-      setItems(queue.filter((i) => i.status !== 'completed'));
-    } catch {
-      // Non-critical; leave the last-known list.
-    }
-    // Re-estimate origin storage on each poll so the near-quota warning stays
-    // current as the offline queue grows. Origin-wide (StorageManager API),
-    // degrades to no-warning where unavailable. Never throws.
-    try {
-      setStorage(await estimateStorage());
-    } catch {
-      // storage-quota already degrades gracefully; ignore.
-    }
-  }, []);
-
+  // Re-estimate origin storage whenever the queue changes, so the near-quota
+  // warning stays current as the queue grows. Origin-wide (StorageManager API),
+  // degrades to no-warning where unavailable.
   useEffect(() => {
-    refresh();
-    const id = window.setInterval(refresh, pollIntervalMs);
-    return () => window.clearInterval(id);
-  }, [refresh, pollIntervalMs]);
+    let cancelled = false;
+    estimateStorage()
+      .then((estimate) => {
+        if (!cancelled) setStorage(estimate);
+      })
+      .catch(() => {
+        // storage-quota already degrades gracefully; ignore.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [queue]);
 
   const handleRetry = useCallback(async () => {
     setActionError(null);
@@ -89,9 +87,8 @@ export const PaymentQueuePanel: React.FC<PaymentQueuePanelProps> = ({
       );
     } finally {
       setSyncing(false);
-      await refresh();
     }
-  }, [refresh]);
+  }, []);
 
   const handleClear = useCallback(async () => {
     setActionError(null);
@@ -103,9 +100,8 @@ export const PaymentQueuePanel: React.FC<PaymentQueuePanelProps> = ({
       );
     } finally {
       setConfirmingClear(false);
-      await refresh();
     }
-  }, [refresh]);
+  }, []);
 
   const pendingCount = items.filter(
     (i) => i.status === 'pending' || i.status === 'processing'

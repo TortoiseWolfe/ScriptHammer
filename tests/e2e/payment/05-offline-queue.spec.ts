@@ -104,9 +104,26 @@ test.describe('Offline Payment Queue', () => {
   });
 
   // ── Populated-queue flows ────────────────────────────────────────────────
+  // PaymentQueueSync (mounted in the layout) sends the queue on every page load,
+  // and the panel shows each change as it happens. A test that asserts the rows
+  // it seeded has to keep that sender off them, so answer its connectivity probe
+  // with a failure. "Retry now" doesn't use the probe and still sends.
+  async function holdBackgroundSender(page: Page) {
+    await page.route(
+      /\/rest\/v1\/payment_intents\?select=id&limit=1$/,
+      (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'PGRST301', message: 'held by test' }),
+        })
+    );
+  }
+
   // Open the /payment hub and return the PaymentQueuePanel locator. The panel
   // must render: its absence is a failure, not a reason to skip.
-  async function openHubPanel(page: Page) {
+  async function openHubPanel(page: Page, { holdSender = true } = {}) {
+    if (holdSender) await holdBackgroundSender(page);
     await page.goto('/payment', { waitUntil: 'networkidle' });
     if (page.url().includes('/sign-in')) {
       await page.waitForTimeout(3000);
@@ -129,8 +146,8 @@ test.describe('Offline Payment Queue', () => {
 
     // Seed + render the queue while ONLINE (reloading offline errors with
     // ERR_INTERNET_DISCONNECTED). IndexedDB rows persist across the offline
-    // toggle, and the panel polls getQueue() every 5s, so once we go offline
-    // the panel shows the queued item AND flips the badge to "Offline".
+    // toggle, so once we go offline the panel shows the queued item AND flips the
+    // badge to "Offline".
     await seedPaymentQueue(page, [{ type: 'payment_intent' }]);
     await page.reload({ waitUntil: 'networkidle' });
     await dismissCookieBanner(page);
@@ -230,6 +247,22 @@ test.describe('Offline Payment Queue', () => {
     await clearPaymentQueue(page);
   });
 
+  test('should show what the background sender did, without a reload', async ({
+    page,
+  }) => {
+    await openHubPanel(page, { holdSender: false });
+
+    // No product_id, so the sender's one attempt fails and the row stays.
+    await seedPaymentQueue(page, [{ type: 'payment_intent' }]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await dismissCookieBanner(page);
+
+    const item = page.getByTestId('queue-items').locator('li').first();
+    await expect(item).toContainText('Attempt 1/5', { timeout: 15000 });
+    await expect(item).toContainText('no product_id');
+    await clearPaymentQueue(page);
+  });
+
   // Since #1048 the drain replays a queued payment_intent through the create-order
   // Edge Function (priced from the catalog), which the local stack serves — no
   // provider is involved at this step, the charge happens later at hosted
@@ -311,7 +344,7 @@ test.describe('Offline Payment Queue', () => {
     // Force navigator.storage.estimate() to report 90% usage so the panel's
     // storage-quota warning (estimateStorage → warning at ≥80%) renders. This
     // must be installed BEFORE the app reads storage on mount — inject then
-    // reload so the override is present when PaymentQueuePanel polls.
+    // reload so the override is present when PaymentQueuePanel mounts.
     //
     // WebKit does NOT implement StorageManager.estimate(), and navigator.storage
     // may be absent or its members non-writable — a plain `navigator.storage.

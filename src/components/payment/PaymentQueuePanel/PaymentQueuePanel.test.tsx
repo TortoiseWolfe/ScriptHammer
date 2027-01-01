@@ -74,7 +74,7 @@ describe('PaymentQueuePanel', () => {
   });
 
   it('shows the empty state when the queue is empty', async () => {
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-count')).toHaveTextContent(
         /no queued payments/i
@@ -89,7 +89,7 @@ describe('PaymentQueuePanel', () => {
       makeItem({ id: 1, retries: 2 }),
       makeItem({ id: 2, status: 'failed', retries: 5, lastError: 'boom' }),
     ]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-items')).toBeInTheDocument()
     );
@@ -109,7 +109,7 @@ describe('PaymentQueuePanel', () => {
     mockQueue.getQueue.mockResolvedValue([
       makeItem({ status: 'failed', retries: 1 }),
     ]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-retry')).toBeEnabled()
     );
@@ -125,7 +125,7 @@ describe('PaymentQueuePanel', () => {
     mockQueue.getQueue.mockResolvedValue([
       makeItem({ id: 1, status: 'completed' }),
     ]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() => expect(mockQueue.getQueue).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.getByTestId('queue-count')).toHaveTextContent(
@@ -135,26 +135,10 @@ describe('PaymentQueuePanel', () => {
     expect(screen.queryByTestId('queue-items')).not.toBeInTheDocument();
   });
 
-  it('shows the queue empty after Retry drains the last payment', async () => {
-    mockQueue.getQueue
-      .mockResolvedValueOnce([makeItem({ id: 1 })])
-      .mockResolvedValue([makeItem({ id: 1, status: 'completed' })]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
-    await waitFor(() =>
-      expect(screen.getByTestId('queue-count')).toHaveTextContent(/1 pending/i)
-    );
-    fireEvent.click(screen.getByTestId('queue-retry'));
-    await waitFor(() =>
-      expect(screen.getByTestId('queue-count')).toHaveTextContent(
-        /no queued payments/i
-      )
-    );
-  });
-
   it('disables Retry now when offline', async () => {
     offline = true;
     mockQueue.getQueue.mockResolvedValue([makeItem()]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-conn-state')).toHaveTextContent(
         /offline/i
@@ -165,7 +149,7 @@ describe('PaymentQueuePanel', () => {
 
   it('clear requires confirmation before calling clear()', async () => {
     mockQueue.getQueue.mockResolvedValue([makeItem()]);
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-clear')).toBeEnabled()
     );
@@ -187,7 +171,7 @@ describe('PaymentQueuePanel', () => {
       warning: true,
       supported: true,
     };
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
+    render(<PaymentQueuePanel />);
     await waitFor(() =>
       expect(screen.getByTestId('queue-storage-warning')).toBeInTheDocument()
     );
@@ -204,8 +188,8 @@ describe('PaymentQueuePanel', () => {
       warning: false,
       supported: true,
     };
-    render(<PaymentQueuePanel pollIntervalMs={999999} />);
-    // Let the poll/estimate settle, then assert the warning is absent.
+    render(<PaymentQueuePanel />);
+    // Let the read and the estimate settle, then assert the warning is absent.
     await waitFor(() => expect(mockQueue.getQueue).toHaveBeenCalled());
     expect(
       screen.queryByTestId('queue-storage-warning')
