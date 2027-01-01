@@ -3,7 +3,7 @@
  * Switch the active .env between LOCAL Supabase (Docker sandbox) and CLOUD.
  *
  *   node scripts/switch-env.js local   → overlay .env.local-supabase onto .env
- *   node scripts/switch-env.js cloud   → restore .env from .env.cloud
+ *   node scripts/switch-env.js cloud   → put the cloud keys back from .env.cloud
  *
  * Design (see issue #121):
  *  - `.env.cloud` is a gitignored, full-file backup of your REAL cloud creds.
@@ -14,7 +14,10 @@
  *    Switching to local OVERLAYS those keys onto your current `.env`, so
  *    machine-specific vars (GH_TOKEN, git identity, author info, UID/GID) are
  *    preserved across switches.
- *  - Switching back to cloud restores the exact bytes from `.env.cloud`.
+ *  - Switching back to cloud undoes only that overlay: the keys named in
+ *    `.env.local-supabase` come back from `.env.cloud`, and every other line of
+ *    `.env` stays as it is, so nothing added or changed while local is lost
+ *    (#1630). To change such a value, edit `.env`, not the backup.
  *
  * No secrets are read or printed. Pure file I/O.
  */
@@ -29,6 +32,8 @@ const ROOT = path.resolve(__dirname, '..');
 const ENV = path.join(ROOT, '.env');
 const ENV_CLOUD = path.join(ROOT, '.env.cloud');
 const ENV_LOCAL = path.join(ROOT, '.env.local-supabase');
+
+const APPENDED_HEADER = '# --- added by `pnpm run use:local` (issue #121) ---';
 
 function die(msg) {
   console.error(`✗ ${msg}`);
@@ -75,10 +80,45 @@ function overlay(baseLines, fragmentLines) {
   }
   if (appended.length) {
     if (out.length && out[out.length - 1].trim() !== '') out.push('');
-    out.push('# --- added by `pnpm run use:local` (issue #121) ---');
+    out.push(APPENDED_HEADER);
     out.push(...appended);
   }
   return out;
+}
+
+/** Map of KEY → its assignment line. A later line wins, as dotenv reads it. */
+function assignments(lines) {
+  const map = new Map();
+  for (const line of lines) {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+    if (m) map.set(m[1], line);
+  }
+  return map;
+}
+
+/**
+ * Undo `overlay` on the current `.env`: each key the fragment names takes its
+ * value from the cloud backup, or goes if the backup never had it. Other lines
+ * are kept. A key only the backup has is added back.
+ */
+function restore(currentLines, cloudLines, fragmentLines) {
+  const local = assignments(fragmentLines);
+  const cloud = assignments(cloudLines);
+  const present = new Set();
+  const out = [];
+  for (const line of currentLines) {
+    if (line === APPENDED_HEADER) continue;
+    const key = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line)?.[1];
+    if (key) present.add(key);
+    if (!key || !local.has(key)) out.push(line);
+    else if (cloud.has(key)) out.push(cloud.get(key));
+  }
+  const missing = [...cloud]
+    .filter(([key]) => !present.has(key))
+    .map(([, line]) => line);
+  if (out[out.length - 1] === '') out.pop();
+  // The empty last element is the trailing newline.
+  return [...out, ...missing, ''];
 }
 
 /**
@@ -149,8 +189,19 @@ function switchToCloud() {
         'If you have never switched to local, your .env already holds cloud.'
     );
   }
-  fs.copyFileSync(ENV_CLOUD, ENV);
-  console.log('✓ .env restored from .env.cloud (your real cloud config).');
+  if (!fs.existsSync(ENV)) {
+    fs.copyFileSync(ENV_CLOUD, ENV);
+  } else {
+    if (!fs.existsSync(ENV_LOCAL)) die('.env.local-supabase not found.');
+    const restored = restore(
+      readLines(ENV),
+      readLines(ENV_CLOUD),
+      readLines(ENV_LOCAL)
+    );
+    fs.writeFileSync(ENV, restored.join('\n'));
+  }
+  console.log('✓ .env holds your cloud config from .env.cloud again.');
+  console.log('  Values added or changed while local are kept.');
 }
 
 const target = process.argv[2];
