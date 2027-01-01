@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export enum GeolocationPurpose {
   USER_LOCATION_DISPLAY = 'user_location_display',
@@ -48,8 +48,26 @@ export const GeolocationConsent: React.FC<GeolocationConsentProps> = ({
   privacyPolicyUrl,
   testId = 'geolocation-consent',
 }) => {
-  const [selectedPurposes, setSelectedPurposes] =
-    useState<GeolocationPurpose[]>(purposes);
+  // Consent is a choice the visitor makes (GDPR Article 7), so only what they
+  // just asked for, seeing where they are, starts ticked.
+  const [selectedPurposes, setSelectedPurposes] = useState<
+    GeolocationPurpose[]
+  >(() =>
+    purposes.filter((p) => p === GeolocationPurpose.USER_LOCATION_DISPLAY)
+  );
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // showModal() puts focus in the dialog and makes the page behind it inert.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const opener = document.activeElement as HTMLElement | null;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      dialog.close();
+      opener?.focus();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -71,25 +89,36 @@ export const GeolocationConsent: React.FC<GeolocationConsentProps> = ({
     }
   };
 
+  // Escape reaches a modal dialog as `cancel`. The dialog only closes when the
+  // parent sets isOpen, so the browser's own close is always stopped.
+  const handleCancel = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    handleClose();
+  };
+
+  // Chrome closes a dialog on a second Escape even when `cancel` was stopped;
+  // stopping the keypress holds a required one open.
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' && !required) {
-      handleClose();
-    }
+    if (e.key === 'Escape' && required) e.preventDefault();
   };
 
   return (
-    <div className="modal modal-open" data-testid={testId}>
-      <div
-        className="modal-box"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="consent-title"
-        aria-describedby="consent-description"
-        onKeyDown={handleKeyDown}
-      >
+    <dialog
+      ref={dialogRef}
+      // No fade: DaisyUI's leaves the dialog invisible while showModal() looks
+      // for something to focus, and focus then stays behind it.
+      className="modal modal-open transition-none!"
+      data-testid={testId}
+      aria-modal="true"
+      aria-labelledby="consent-title"
+      aria-describedby="consent-description"
+      onCancel={handleCancel}
+      onKeyDown={handleKeyDown}
+    >
+      <div className="modal-box">
         {!required && (
           <button
-            className="btn btn-sm btn-circle btn-ghost absolute top-2 right-2"
+            className="btn btn-circle btn-ghost absolute top-2 right-2 min-h-11 min-w-11"
             onClick={handleClose}
             aria-label="Close"
           >
@@ -142,14 +171,14 @@ export const GeolocationConsent: React.FC<GeolocationConsentProps> = ({
 
         <div className="modal-action">
           <button
-            className="btn btn-ghost"
+            className="btn btn-ghost min-h-11 min-w-11"
             onClick={onDecline}
             disabled={required}
           >
             Decline
           </button>
           <button
-            className="btn btn-primary"
+            className="btn btn-primary min-h-11 min-w-11"
             onClick={handleAccept}
             disabled={selectedPurposes.length === 0}
           >
@@ -157,6 +186,6 @@ export const GeolocationConsent: React.FC<GeolocationConsentProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

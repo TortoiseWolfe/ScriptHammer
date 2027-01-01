@@ -114,13 +114,29 @@ describe('GeolocationConsent', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('should have all purposes checked by default', () => {
+  it('ticks only showing the location by default', () => {
     render(<GeolocationConsent {...defaultProps} />);
 
-    const checkboxes = screen.getAllByRole('checkbox');
-    checkboxes.forEach((checkbox) => {
-      expect(checkbox).toBeChecked();
-    });
+    expect(
+      screen.getByLabelText(/Show your location on the map/i)
+    ).toBeChecked();
+    expect(screen.getByLabelText(/Find nearby places/i)).not.toBeChecked();
+    expect(screen.getByLabelText(/Improve your experience/i)).not.toBeChecked();
+    expect(
+      screen.getByLabelText(/Provide personalized content/i)
+    ).not.toBeChecked();
+  });
+
+  it('ticks nothing when showing the location is not offered', () => {
+    render(
+      <GeolocationConsent
+        {...defaultProps}
+        purposes={[GeolocationPurpose.LOCATION_ANALYTICS]}
+      />
+    );
+
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /accept/i })).toBeDisabled();
   });
 
   it('should allow toggling purpose checkboxes', () => {
@@ -136,48 +152,23 @@ describe('GeolocationConsent', () => {
     expect(checkbox).toBeChecked();
   });
 
-  it('should call onAccept with selected purposes when accept clicked', () => {
+  it('accepts only showing the location when nothing is changed', () => {
     const onAccept = vi.fn();
-    const props = {
-      ...defaultProps,
-      onAccept,
-    };
+    render(<GeolocationConsent {...defaultProps} onAccept={onAccept} />);
 
-    render(<GeolocationConsent {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /accept/i }));
 
-    const acceptButton = screen.getByRole('button', { name: /accept/i });
-    fireEvent.click(acceptButton);
-
-    expect(onAccept).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        GeolocationPurpose.USER_LOCATION_DISPLAY,
-        GeolocationPurpose.NEARBY_SEARCH,
-        GeolocationPurpose.LOCATION_ANALYTICS,
-        GeolocationPurpose.PERSONALIZATION,
-      ])
-    );
+    expect(onAccept).toHaveBeenCalledWith([
+      GeolocationPurpose.USER_LOCATION_DISPLAY,
+    ]);
   });
 
-  it('should call onAccept with only selected purposes', () => {
+  it('accepts a purpose the visitor ticks', () => {
     const onAccept = vi.fn();
-    const props = {
-      ...defaultProps,
-      onAccept,
-    };
+    render(<GeolocationConsent {...defaultProps} onAccept={onAccept} />);
 
-    render(<GeolocationConsent {...props} />);
-
-    // Uncheck some purposes
-    const analyticsCheckbox = screen.getByLabelText(/Improve your experience/i);
-    const personalizationCheckbox = screen.getByLabelText(
-      /Provide personalized content/i
-    );
-
-    fireEvent.click(analyticsCheckbox);
-    fireEvent.click(personalizationCheckbox);
-
-    const acceptButton = screen.getByRole('button', { name: /accept/i });
-    fireEvent.click(acceptButton);
+    fireEvent.click(screen.getByLabelText(/Find nearby places/i));
+    fireEvent.click(screen.getByRole('button', { name: /accept/i }));
 
     expect(onAccept).toHaveBeenCalledWith([
       GeolocationPurpose.USER_LOCATION_DISPLAY,
@@ -262,30 +253,19 @@ describe('GeolocationConsent', () => {
   it('should disable accept button when no purposes selected', () => {
     render(<GeolocationConsent {...defaultProps} />);
 
-    // Uncheck all purposes
-    const checkboxes = screen.getAllByRole('checkbox');
-    checkboxes.forEach((checkbox) => {
-      fireEvent.click(checkbox);
-    });
+    fireEvent.click(screen.getByLabelText(/Show your location on the map/i));
 
-    const acceptButton = screen.getByRole('button', { name: /accept/i });
-    expect(acceptButton).toBeDisabled();
+    expect(screen.getByRole('button', { name: /accept/i })).toBeDisabled();
   });
 
   it('should enable accept button when at least one purpose selected', () => {
     render(<GeolocationConsent {...defaultProps} />);
 
-    // Uncheck all purposes
-    const checkboxes = screen.getAllByRole('checkbox');
-    checkboxes.forEach((checkbox) => {
-      fireEvent.click(checkbox);
-    });
+    const checkbox = screen.getByLabelText(/Show your location on the map/i);
+    fireEvent.click(checkbox);
+    fireEvent.click(checkbox);
 
-    // Check one purpose
-    fireEvent.click(checkboxes[0]);
-
-    const acceptButton = screen.getByRole('button', { name: /accept/i });
-    expect(acceptButton).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /accept/i })).not.toBeDisabled();
   });
 
   it('should apply custom test ID when provided', () => {
@@ -355,7 +335,7 @@ describe('GeolocationConsent', () => {
     render(<GeolocationConsent {...props} />);
 
     const modal = screen.getByRole('dialog');
-    fireEvent.keyDown(modal, { key: 'Escape' });
+    fireEvent(modal, new Event('cancel', { cancelable: true }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -371,8 +351,35 @@ describe('GeolocationConsent', () => {
     render(<GeolocationConsent {...props} />);
 
     const modal = screen.getByRole('dialog');
-    fireEvent.keyDown(modal, { key: 'Escape' });
+    fireEvent(modal, new Event('cancel', { cancelable: true }));
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stops the Escape keypress on a required dialog', () => {
+    render(<GeolocationConsent {...defaultProps} required={true} />);
+
+    const allowed = fireEvent.keyDown(screen.getByRole('dialog'), {
+      key: 'Escape',
+    });
+
+    expect(allowed).toBe(false);
+  });
+
+  it('opens as a modal dialog and hands focus back when it closes', () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const { rerender } = render(<GeolocationConsent {...defaultProps} />);
+    expect(showModal).toHaveBeenCalledTimes(1);
+    screen.getByRole('button', { name: /accept/i }).focus();
+
+    rerender(<GeolocationConsent {...defaultProps} isOpen={false} />);
+
+    expect(opener).toHaveFocus();
+    opener.remove();
+    showModal.mockRestore();
   });
 });

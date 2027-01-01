@@ -88,9 +88,17 @@ export function usePendingMessages(
       // Otherwise it is only seen if a queue poll happens to land in between,
       // and an entry never seen is never pruned: it renders beside the real
       // message once that arrives (#1262).
-      void refresh();
+      //
+      // Then send it, unless the browser says it is offline. A message can be
+      // queued while online (one failed insert), and then no "online" event is
+      // coming: without this it sits as "Sending..." until the 30s poll or a
+      // tab focus. Offline, the "online" listener does it, and trying now would
+      // only spend the retry budget.
+      void refresh().then(() => {
+        if (navigator.onLine) void syncQueue();
+      });
     },
-    [conversationId, refresh]
+    [conversationId, refresh, syncQueue]
   );
 
   const removePending = useCallback((id: string) => {

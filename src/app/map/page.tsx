@@ -222,6 +222,7 @@ export default function MapPage() {
         title="Enable Location Services"
         description="We'd like to use your location to show you on the map and help you explore nearby places."
         privacyPolicyUrl="/privacy"
+        purposes={[GeolocationPurpose.USER_LOCATION_DISPLAY]}
       />
     </main>
   );
