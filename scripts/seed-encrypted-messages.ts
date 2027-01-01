@@ -10,9 +10,8 @@ import { CRYPTO_PARAMS } from '../src/types/messaging';
 import { requireApprovedTarget } from './lib/supabase-target';
 
 // #877: announce and gate the destination before this script writes anything.
-requireApprovedTarget('seed-encrypted-messages');
+const supabaseUrl = requireApprovedTarget('seed-encrypted-messages').url;
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 // Test user credentials (same password for both): TEST_USER_PRIMARY_PASSWORD, never a literal (#1246)

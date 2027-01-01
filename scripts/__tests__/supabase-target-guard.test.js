@@ -67,6 +67,25 @@ describe('the Supabase target guard (#877)', () => {
     }
   });
 
+  it('every guarded script writes to the address the guard approved', () => {
+    // The guard resolves SUPABASE_ADMIN_URL first. A script that read
+    // NEXT_PUBLIC_SUPABASE_URL itself could be approved for the local stack and
+    // then write to the hosted project (#1311).
+    for (const name of GUARDED) {
+      const src = read(path.join(ROOT, 'scripts', name));
+      assert.match(
+        src,
+        /= requireApprovedTarget\('[^']+'\)\.url;/,
+        `${name} does not take its address from the guard`
+      );
+      assert.doesNotMatch(
+        src,
+        /process\.env\.(NEXT_PUBLIC_SUPABASE_URL|SUPABASE_ADMIN_URL)/,
+        `${name} resolves its own address, which can differ from the approved one`
+      );
+    }
+  });
+
   it('the destructive script names its target inside the confirmation', () => {
     const src = read(path.join(ROOT, 'scripts', 'reset-database.ts'));
     // It always asked "are you sure". It never said "sure about WHAT" — and someone

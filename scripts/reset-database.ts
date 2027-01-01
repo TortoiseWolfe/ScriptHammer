@@ -5,7 +5,8 @@
  *
  * Resets the database by deleting all user data and re-seeding:
  * 1. Deletes all messages, conversations, connections, keys
- * 2. Deletes all user profiles and auth users (except admin)
+ * 2. Deletes the test accounts (their profiles go with them). Other
+ *    accounts keep their sign-in and profile.
  * 3. Re-runs seed-test-users.ts to recreate test data
  *
  * NOTE: This does NOT drop/recreate tables (schema stays intact).
@@ -23,19 +24,18 @@ import * as readline from 'readline';
 import { spawn } from 'child_process';
 import * as path from 'path';
 import { requireApprovedTarget, classify } from './lib/supabase-target';
+import { isTestAccount, listAllUsers } from './lib/test-accounts';
 
 // #877: announce and gate the destination before this script writes anything.
-requireApprovedTarget('reset-database');
+const SUPABASE_URL = requireApprovedTarget('reset-database').url;
 
 // Environment variables
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Validate required env vars
-if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+if (!SUPABASE_SERVICE_KEY) {
   console.error('❌ ERROR: Missing required environment variables');
   console.error('Required:');
-  console.error('  - NEXT_PUBLIC_SUPABASE_URL');
   console.error('  - SUPABASE_SERVICE_ROLE_KEY');
   process.exit(1);
 }
@@ -73,20 +73,21 @@ async function deleteAllFromTable(
 }
 
 /**
- * Delete all auth users except admin
+ * Delete the test accounts. Each profile is removed with its account
+ * (ON DELETE CASCADE).
  */
-async function deleteAllAuthUsers(): Promise<void> {
-  console.log('  🗑️  Deleting auth users (except admin)...');
+async function deleteTestAccounts(): Promise<void> {
+  console.log('  🗑️  Deleting test accounts...');
 
-  const { data: users, error: listError } =
-    await supabase.auth.admin.listUsers();
-  if (listError) {
-    console.log(`     ⚠️  Could not list users: ${listError.message}`);
-    return;
+  const users = await listAllUsers(supabase);
+  const others = users.filter((u) => u.id !== ADMIN_USER_ID);
+  const usersToDelete = others.filter((u) => isTestAccount(u.email));
+  console.log(`     Found ${usersToDelete.length} test accounts to delete`);
+  if (others.length > usersToDelete.length) {
+    console.log(
+      `     Keeping ${others.length - usersToDelete.length} accounts that are not test accounts`
+    );
   }
-
-  const usersToDelete = users.users.filter((u) => u.id !== ADMIN_USER_ID);
-  console.log(`     Found ${usersToDelete.length} users to delete`);
 
   for (const user of usersToDelete) {
     const { error } = await supabase.auth.admin.deleteUser(user.id);
@@ -95,7 +96,7 @@ async function deleteAllAuthUsers(): Promise<void> {
     }
   }
 
-  console.log('     ✅ Auth users cleaned up');
+  console.log('     ✅ Test accounts cleaned up');
 }
 
 /**
@@ -106,8 +107,9 @@ async function createTestMessages(): Promise<void> {
   console.log('  💬 Creating test messages for scroll testing...');
 
   // Get primary test user ID
-  const { data: users } = await supabase.auth.admin.listUsers();
-  const testUser = users?.users?.find((u) => u.email === 'test@example.com');
+  const testUser = (await listAllUsers(supabase)).find(
+    (u) => u.email === 'test@example.com'
+  );
 
   if (!testUser) {
     console.log('     ⚠️  Primary test user not found, skipping messages');
@@ -223,7 +225,7 @@ async function confirmReset(): Promise<boolean> {
   // Name the target IN the prompt (#877). This already asked whether you were sure; it
   // never said what it was about to destroy, which makes the confirmation a formality.
   // Someone typing RESET while believing they are on localhost is the whole failure mode.
-  const { host, isLocal } = classify(SUPABASE_URL as string);
+  const { host, isLocal } = classify(SUPABASE_URL);
   const where = isLocal
     ? `the LOCAL stack (${host})`
     : `the REMOTE project ${host}`;
@@ -287,20 +289,7 @@ async function main() {
     await deleteAllFromTable('auth_audit_logs', 'audit logs');
     await deleteAllFromTable('rate_limit_attempts', 'rate limit attempts');
 
-    // Delete user profiles except admin
-    console.log('  🗑️  Deleting user profiles (except admin)...');
-    const { error: profileError } = await supabase
-      .from('user_profiles')
-      .delete()
-      .neq('id', ADMIN_USER_ID);
-    if (profileError) {
-      console.log(`     ⚠️  ${profileError.message}`);
-    } else {
-      console.log('     ✅ User profiles deleted');
-    }
-
-    // Delete auth users
-    await deleteAllAuthUsers();
+    await deleteTestAccounts();
     console.log('');
 
     // Step 4: Re-seed
