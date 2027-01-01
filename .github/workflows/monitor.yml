@@ -39,13 +39,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every job here only reads. Re-enabling the commented-out score commit below
+# would need `contents: write` on that job alone.
+permissions:
+  contents: read
+
 jobs:
   lighthouse:
     runs-on: ubuntu-latest
     # Cap: observed max 10.3 min; builds then audits. Uncapped, a hung job runs to the 360-minute default (#1119).
     timeout-minutes: 25
-    permissions:
-      contents: write # Allow bot to commit lighthouse scores
     steps:
       - uses: actions/checkout@v5
 
@@ -58,7 +61,7 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
 
       - run: pnpm run build
 
@@ -67,7 +70,7 @@ jobs:
         run: |
           echo "Waiting for deployment to be ready..."
           for i in {1..30}; do
-            if curl -s -o /dev/null -w "%{http_code}" ${{ env.SITE_URL }}/ | grep -q "200"; then
+            if curl -sL -o /dev/null -w "%{http_code}" ${{ env.SITE_URL }}/ | grep -q "200"; then
               echo "Site is ready!"
               break
             fi
@@ -209,32 +212,23 @@ jobs:
     # Cap: observed max 0.1 min. Uncapped, a hung job runs to the 360-minute default (#1119).
     timeout-minutes: 10
     steps:
-      - name: Check Main Site
+      # Fails on any page that does not answer 200, so a down site turns the run
+      # red. It used to print a warning and pass (#1311). -L follows a redirect
+      # to its end; the loop checks every page before failing, to name them all.
+      - name: Check the live pages
         run: |
-          response=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.SITE_URL }}/)
-          if [ "$response" = "200" ]; then
-            echo "✅ Main site is up (HTTP $response)"
-          else
-            echo "⚠️ Main site returned HTTP $response"
-          fi
-
-      - name: Check Storybook
-        run: |
-          response=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.SITE_URL }}/storybook/)
-          if [ "$response" = "200" ]; then
-            echo "✅ Storybook is up (HTTP $response)"
-          else
-            echo "⚠️ Storybook returned HTTP $response"
-          fi
-
-      - name: Check Status Page
-        run: |
-          response=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.SITE_URL }}/status/)
-          if [ "$response" = "200" ]; then
-            echo "✅ Status page is up (HTTP $response)"
-          else
-            echo "⚠️ Status page returned HTTP $response"
-          fi
+          failed=0
+          for path in / /storybook/ /status/; do
+            code=$(curl -sL --retry 3 --retry-delay 10 --max-time 30 \
+              -o /dev/null -w "%{http_code}" "$SITE_URL$path") || code=000
+            if [ "$code" = "200" ]; then
+              echo "✅ $path is up (HTTP $code)"
+            else
+              echo "::error::$SITE_URL$path returned HTTP $code"
+              failed=1
+            fi
+          done
+          exit $failed
 
   update-status:
     needs: [lighthouse, pwa-tests, deployment-check]
