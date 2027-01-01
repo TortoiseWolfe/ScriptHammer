@@ -105,9 +105,9 @@ export default function SignInForm({
       captchaToken ?? undefined
     );
 
-    setLoading(false);
-
     if (signInError) {
+      setLoading(false);
+
       // Turnstile tokens are single-use; reset so a retry can get a fresh one.
       captchaRef.current?.reset();
 
@@ -243,8 +243,10 @@ export default function SignInForm({
         // User will be prompted to re-authenticate when accessing messages
       }
 
-      // Successful sign-in
+      // Successful sign-in. The form stays busy until here (#1616): a second press while
+      // the keys were still being set up started a second sign-in beside the first.
       onSuccess?.();
+      setLoading(false);
     }
   };
 
@@ -390,7 +392,13 @@ export default function SignInForm({
         disabled={loading}
       >
         {loading ? (
-          <span className="loading loading-spinner loading-md"></span>
+          <>
+            <span
+              className="loading loading-spinner loading-md"
+              aria-hidden="true"
+            ></span>
+            <span className="sr-only">Signing in</span>
+          </>
         ) : (
           'Sign In'
         )}
