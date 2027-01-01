@@ -3,6 +3,7 @@
  * Task: T189
  */
 
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -155,6 +156,22 @@ describe('DataExportButton', () => {
     // Check ARIA live region
     const liveRegion = screen.getByRole('status');
     expect(liveRegion).toHaveTextContent(/exporting your data/i);
+  });
+
+  it('returns to normal after an export under StrictMode (#1623)', async () => {
+    mockExportUserData.mockResolvedValue({ messages: [] });
+    const onExportComplete = vi.fn();
+    render(
+      <StrictMode>
+        <DataExportButton onExportComplete={onExportComplete} />
+      </StrictMode>
+    );
+
+    const button = screen.getByRole('button', { name: /download my data/i });
+    await userEvent.click(button);
+
+    await waitFor(() => expect(onExportComplete).toHaveBeenCalled());
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   it('applies custom className when provided', () => {

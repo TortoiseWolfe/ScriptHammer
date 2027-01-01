@@ -16,6 +16,9 @@ export interface UseA11yScanResult {
   rescan: () => void;
 }
 
+/** Marks the overlay's own elements, whose changes must not start a scan. */
+export const OVERLAY_ATTRIBUTE = 'data-a11y-overlay';
+
 /** Debounce window (ms) that coalesces route changes, DOM mutations, and StrictMode double-effects. */
 const SCAN_DEBOUNCE_MS = 500;
 
@@ -97,7 +100,15 @@ export function useA11yScan(): UseA11yScanResult {
   // Re-scan (debounced) when the DOM changes — covers client-side content that renders after navigation.
   useEffect(() => {
     if (!enabled || typeof MutationObserver === 'undefined') return;
-    const observer = new MutationObserver(() => scheduleScan());
+    const observer = new MutationObserver((records) => {
+      // The overlay redraws its spinner on every scan. Counting that as a page
+      // change made each scan start the next one.
+      const pageChanged = records.some(
+        (record) =>
+          !(record.target as Element).closest?.(`[${OVERLAY_ATTRIBUTE}]`)
+      );
+      if (pageChanged) scheduleScan();
+    });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
