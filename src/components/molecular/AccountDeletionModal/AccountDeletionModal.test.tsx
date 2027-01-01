@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AccountDeletionModal from './AccountDeletionModal';
 import * as gdprService from '@/services/messaging/gdpr-service';
@@ -176,6 +176,43 @@ describe('AccountDeletionModal', () => {
       expect(deleteButton).toBeDisabled();
       expect(cancelButton).toBeDisabled();
     });
+  });
+
+  it('stays open when Escape is pressed mid-delete (#1619)', async () => {
+    vi.mocked(gdprService.gdprService.deleteUserAccount).mockImplementation(
+      () => new Promise(() => {}) // Never resolves
+    );
+    const onClose = vi.fn();
+    render(<AccountDeletionModal isOpen={true} onClose={onClose} />);
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+
+    await userEvent.type(screen.getByPlaceholderText('DELETE'), 'DELETE');
+    await userEvent.click(
+      screen.getByRole('button', { name: /delete my account permanently/i })
+    );
+
+    // Escape reaches a dialog as a cancelable "cancel" event.
+    const cancel = new Event('cancel', { cancelable: true });
+    fireEvent(dialog, cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+
+    // And if the browser closes it regardless, it is opened again.
+    dialog.removeAttribute('open');
+    fireEvent(dialog, new Event('close'));
+    expect(dialog).toHaveAttribute('open');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('lets Escape close the box when nothing is being deleted', () => {
+    const onClose = vi.fn();
+    render(<AccountDeletionModal isOpen={true} onClose={onClose} />);
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+
+    const cancel = new Event('cancel', { cancelable: true });
+    fireEvent(dialog, cancel);
+    expect(cancel.defaultPrevented).toBe(false);
+    fireEvent(dialog, new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('calls onClose when cancel button is clicked', async () => {
