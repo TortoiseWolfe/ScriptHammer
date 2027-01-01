@@ -32,7 +32,9 @@ export default function AvatarDisplay({
   size = 'md',
   className = '',
 }: AvatarDisplayProps) {
-  const [imageError, setImageError] = useState(false);
+  // WHICH picture failed, not only that one did (#1617): a new upload has a new address
+  // and gets its own try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   // Generate initials from display name
   const getInitials = (name?: string | null): string => {
@@ -65,7 +67,7 @@ export default function AvatarDisplay({
     xl: 'ring-2 ring-base-content/25 ring-offset-2 ring-offset-base-100',
   };
 
-  const showImage = avatarUrl && !imageError;
+  const showImage = avatarUrl && avatarUrl !== failedUrl;
   const initials = getInitials(displayName);
 
   return (
@@ -79,7 +81,7 @@ export default function AvatarDisplay({
             src={avatarUrl}
             alt={`${displayName || 'User'}'s avatar`}
             loading="lazy"
-            onError={() => setImageError(true)}
+            onError={() => setFailedUrl(avatarUrl)}
             className="h-full w-full object-cover"
           />
         ) : (
