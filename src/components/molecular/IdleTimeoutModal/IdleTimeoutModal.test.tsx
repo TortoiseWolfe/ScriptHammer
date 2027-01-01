@@ -39,6 +39,23 @@ describe('IdleTimeoutModal', () => {
     expect(defaultProps.onSignOut).toHaveBeenCalledTimes(1);
   });
 
+  it('opens as a modal dialog', () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    render(<IdleTimeoutModal {...defaultProps} />);
+    expect(showModal).toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toHaveAttribute('open');
+    showModal.mockRestore();
+  });
+
+  it('treats Escape as Continue', () => {
+    const onContinue = vi.fn();
+    render(<IdleTimeoutModal {...defaultProps} onContinue={onContinue} />);
+    const cancel = new Event('cancel', { cancelable: true });
+    fireEvent(screen.getByRole('dialog'), cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+
   it('pads seconds with zero when less than 10', () => {
     render(<IdleTimeoutModal {...defaultProps} timeRemaining={9} />);
     expect(screen.getByRole('timer')).toHaveTextContent('0:09');
