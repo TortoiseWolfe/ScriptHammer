@@ -66,5 +66,14 @@ K.on(shine); w.sunny = shine;
   const U = w.openSky = {openMap: {value: tex()}, openLow: {value: tex()}, openBox: {value: {x: B.x, y: B.z, z: B.w, w: B.h, isVector4: true}}, openY: {value: new T.Vector3(B.lo, B.hi - B.lo, 0)}, lampN: {value: 0}, lampAt: {value: new Float32Array(64)}, lampHow: {value: new Float32Array(64)}, busN: {value: 0}, busAt: {value: new Float32Array(16)}, busBox: {value: new Float32Array(12)}, sunWay: {value: new T.Vector3(0, 1, 0)}};
   w.clock.on(() => U.sunWay.value.copy(w.clock.sun.dir));
   w.lit = h => { Object.assign(h.uniforms, U); }; Object.getPrototypeOf(T.MeshStandardMaterial.prototype).onBeforeCompile = w.lit;
+  // a tree's leaf stands on a laser point as a flat card. The same spray of nine leaves is cut out of every card, by rule; far away the card is drawn whole and a little smaller
+  w.leafy = m => { m.alphaToCoverage = true; m.onBeforeCompile = h => { w.lit(h);
+    h.vertexShader = h.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCard;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ int k = gl_VertexID & 3; vec2 c = k == 0 ? vec2(-1., 0.) : k == 1 ? vec2(0., -1.) : k == 2 ? vec2(1., 0.) : vec2(0., 1.); vCard = vec2(c.x + c.y, c.x - c.y); }');
+    h.fragmentShader = h.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vCard;
+float leafAt(vec2 p, vec2 c, vec2 d){ p -= c; float u = dot(p, d) / .37, v = abs(d.x * p.y - d.y * p.x) / .24; return 1. - u * u - v; }
+float spray(vec2 p){ p.x = abs(p.x); float a = max(leafAt(p, vec2(0., .62), vec2(0., 1.)), leafAt(p, vec2(0., .02), vec2(0., 1.))); a = max(a, leafAt(p, vec2(.44, .46), vec2(.76, .65))); a = max(a, leafAt(p, vec2(.55, -.06), vec2(.97, .24))); a = max(a, leafAt(p, vec2(.44, -.56), vec2(.87, -.49))); return max(a, leafAt(p, vec2(0., -.56), vec2(0., 1.))); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+{ float w1 = fwidth(vCard.x) + fwidth(vCard.y), far = smoothstep(.4, .9, w1), e = spray(vCard), a = clamp(e / max(fwidth(e), 1e-4) + .5, 0., 1.), b = step(max(abs(vCard.x), abs(vCard.y)), .84); a = mix(a, b, far); if (a < .06) discard; diffuseColor.a = a; diffuseColor.rgb *= mix(.82 + .3 * clamp(e, 0., 1.), 1., far); }`); }; };
   const get = f => new Promise((y, n) => { const i = new Image(); i.onload = () => y(i); i.onerror = n; i.src = f; });
   w.openReady = Promise.all([get('open.webp'), get('openy.webp')]).then(([a, b]) => { U.openMap.value.image = a; U.openLow.value.image = b; U.openMap.value.needsUpdate = U.openLow.value.needsUpdate = true; U.openY.value.z = 1; w.redraw(); }).catch(() => 0); }
