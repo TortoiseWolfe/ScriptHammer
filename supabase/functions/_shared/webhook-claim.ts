@@ -64,7 +64,10 @@ export const REPLAY_SAFE: Readonly<Record<WebhookProvider, readonly string[]>> =
       'PAYMENT.SALE.COMPLETED',
       // Settles a pending row to failed only while it is still pending, and looks the row up
       // before inserting a failed one, so a replay finds it and changes nothing (#1349).
+      // DECLINED and REVERSED go through the same settleFailedCapture (#1569).
       'PAYMENT.CAPTURE.DENIED',
+      'PAYMENT.CAPTURE.DECLINED',
+      'PAYMENT.CAPTURE.REVERSED',
       // Stage 2, as for Stripe's subscription events.
       'BILLING.SUBSCRIPTION.CREATED',
       'BILLING.SUBSCRIPTION.ACTIVATED',
