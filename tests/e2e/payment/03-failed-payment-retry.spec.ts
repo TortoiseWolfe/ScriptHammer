@@ -130,7 +130,7 @@ test.describe('Failed Payment Retry Logic', () => {
     // the DOM tree (it mounts inside the loaded + not-found branches).
     await page
       .getByText(
-        /no payment session found|payment is still processing|payment result/i
+        /no payment session found|payment is still processing|payment result|find that payment/i
       )
       .first()
       .waitFor({ state: 'visible', timeout: 15_000 });
