@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useActiveTheme } from '@/hooks/useActiveTheme';
 
 import {
   THEMES,
@@ -9,30 +10,16 @@ import {
   HOUSE_THEME_COUNT,
   DAISYUI_THEME_COUNT,
 } from '@/config/themes';
-import {
-  applyTheme,
-  readStoredTheme,
-  DEFAULT_THEME,
-} from '@/utils/apply-theme';
+import { applyTheme, DEFAULT_THEME } from '@/utils/apply-theme';
 
 export function ThemeSwitcher() {
-  const [currentTheme, setCurrentTheme] = useState(DEFAULT_THEME);
+  const currentTheme = useActiveTheme(DEFAULT_THEME);
   const { trackThemeChange } = useAnalytics();
-
-  useEffect(() => {
-    const savedTheme = readStoredTheme();
-
-    setCurrentTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  }, []);
 
   const handleThemeChange = useCallback(
     (theme: string) => {
-      const previousTheme = currentTheme;
-      setCurrentTheme(theme);
-
       // Track theme change in analytics
-      trackThemeChange(theme, previousTheme);
+      trackThemeChange(theme, currentTheme);
 
       // One implementation, shared with /themes' curated plates (#382).
       applyTheme(theme);

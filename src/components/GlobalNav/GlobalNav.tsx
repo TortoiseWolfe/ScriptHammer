@@ -10,11 +10,8 @@ import { TextSettingsPanel } from '@/components/navigation/FontSizeControl';
 import { detectedConfig } from '@/config/project-detected';
 import { THEMES } from '@/config/themes';
 import { getInternalUrl } from '@/config/project.config';
-import {
-  applyTheme,
-  readStoredThemeOrNull,
-  DEFAULT_THEME,
-} from '@/utils/apply-theme';
+import { applyTheme } from '@/utils/apply-theme';
+import { useActiveTheme } from '@/hooks/useActiveTheme';
 import { selectRenderer } from '@/twin/renderer-select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -266,7 +263,7 @@ export function GlobalNav() {
     error: profileError,
   } = useUserProfile();
   const unreadCount = useUnreadCount();
-  const [theme, setTheme] = useState<string>('');
+  const theme = useActiveTheme();
   // Shared with PWAInstall, so a tap on either install button uses the
   // browser's one prompt up for both (#1262).
   const { deferredPrompt, installed } = useInstallPrompt();
@@ -293,46 +290,6 @@ export function GlobalNav() {
       .then(setIsAdmin)
       .catch(() => setIsAdmin(false));
   }, [user?.id]);
-
-  // Theme management — read existing theme, don't overwrite ThemeScript's work.
-  // ThemeScript runs before hydration and sets data-theme from the stored value
-  // or system preference; we just sync React state to it here.
-  //
-  // readStoredThemeOrNull rather than readStoredTheme (#1016): the latter answers
-  // DEFAULT_THEME when nothing is stored, which is indistinguishable from "the
-  // default is stored" — and applying it would stomp the system-preference theme
-  // ThemeScript has already painted, on every load for every visitor who has
-  // never picked one. The documentElement leg has to stay.
-  useEffect(() => {
-    const savedTheme =
-      readStoredThemeOrNull() ||
-      document.documentElement.getAttribute('data-theme') ||
-      DEFAULT_THEME;
-    setTheme(savedTheme);
-    document.documentElement.setAttribute('data-theme', savedTheme);
-
-    // Also set on body for consistency
-    if (document.body) {
-      document.body.setAttribute('data-theme', savedTheme);
-    }
-  }, []);
-
-  /**
-   * One implementation, shared with /themes' ThemeSwitcher (#382, #1016).
-   *
-   * This used to be a second copy: it wrote localStorage UNCONDITIONALLY, so
-   * picking a theme from the nav — the path most visitors take, since the nav is
-   * on every page and /themes is a destination — ignored the visitor's
-   * functional-cookie choice, while doing the same thing on /themes respected it.
-   * applyTheme is the version that gates persistence, writes body as well as
-   * html, broadcasts to other tabs, and tells the service worker.
-   *
-   * React state stays here; applyTheme touches the DOM and storage only.
-   */
-  const handleThemeChange = (newTheme: string) => {
-    setTheme(newTheme);
-    applyTheme(newTheme);
-  };
 
   // PWA installation
   useEffect(() => {
@@ -941,7 +898,7 @@ export function GlobalNav() {
                       <button
                         type="button"
                         className={`btn btn-ghost min-h-11 w-full justify-start ${theme === t ? 'btn-active' : ''}`}
-                        onClick={() => handleThemeChange(t)}
+                        onClick={() => applyTheme(t)}
                         aria-current={theme === t ? 'true' : undefined}
                       >
                         <span className="capitalize">{t}</span>
