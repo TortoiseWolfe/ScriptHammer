@@ -84,6 +84,11 @@ deliberate design choice, not a drift:
   polling ticks (`setInterval`, no server push, no SignalR in v1). The consuming hook
   refetches through the authorization-scoped data methods.
 
+An open conversation consumes this seam through `useConversationMessageFeed`: it
+subscribes to `messages` filtered to the one `conversation_id`, treats a change as a
+refetch trigger, and keeps a timer behind it (10s until the provider reports it is
+connected, once a minute after).
+
 Because there is no single "payload shape" both satisfy, the **conformance case asserts
 the invariant that holds regardless of what realtime delivers**: subscribe as an outsider,
 trigger a change, and confirm the outsider's _authorized refetch_ still returns nothing

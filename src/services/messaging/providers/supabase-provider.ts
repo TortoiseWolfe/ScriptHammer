@@ -59,7 +59,14 @@ class SupabaseRealtimeProvider implements MessagingRealtimeProvider {
       .channel(opts.channelKey)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: opts.table },
+        {
+          event: '*',
+          schema: 'public',
+          table: opts.table,
+          ...(opts.filter && {
+            filter: `${opts.filter.column}=eq.${opts.filter.value}`,
+          }),
+        },
         (payload) => {
           onChange({
             eventType: payload.eventType as ChangeEvent['eventType'],
@@ -68,7 +75,7 @@ class SupabaseRealtimeProvider implements MessagingRealtimeProvider {
           });
         }
       )
-      .subscribe();
+      .subscribe((status) => opts.onStatus?.(status === 'SUBSCRIBED'));
 
     return {
       unsubscribe: () => {

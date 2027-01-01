@@ -33,7 +33,7 @@ test.describe.configure({ mode: 'parallel' });
 /**
  * Reload the conversation and poll for the `[Message deleted]` placeholder.
  *
- * ConversationView polls loadMessages() (~10s) but a reload forces a fresh
+ * ConversationView re-reads on its own, but a reload forces a fresh
  * fetch immediately. Each isolated conversation is tiny so this converges fast.
  */
 async function waitForDeletedPlaceholder(

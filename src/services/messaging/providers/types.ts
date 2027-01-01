@@ -143,6 +143,13 @@ export interface SubscribeOptions {
   table: MessagingTable;
   /** Stable channel identity, e.g. `unread-messages-${userId}`. */
   channelKey: string;
+  /** Only rows where `column` equals `value` raise a change. */
+  filter?: { column: 'conversation_id'; value: string };
+  /**
+   * Reports whether changes are currently being delivered, so a consumer can
+   * slow its own fallback timer while they are.
+   */
+  onStatus?: (connected: boolean) => void;
 }
 
 export interface Subscription {
