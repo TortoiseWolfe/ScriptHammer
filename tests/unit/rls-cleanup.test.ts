@@ -19,14 +19,16 @@ let deleteUserCalls: string[];
 
 function makeMockClient(opts: {
   users: Array<{ id: string; email: string }>;
+  pages?: Array<Array<{ id: string; email: string }>>;
   failOn?: { table: string }; // simulate a transient error on this table's delete
   noSubs?: boolean; // subscriptions SELECT returns no rows → webhook_events skipped
 }) {
   return {
     auth: {
       admin: {
-        listUsers: vi.fn(async () => ({
-          data: { users: opts.users },
+        // One page of `users`, or `pages` served by the requested page number.
+        listUsers: vi.fn(async ({ page = 1 }: { page?: number }) => ({
+          data: { users: (opts.pages ?? [opts.users])[page - 1] ?? [] },
           error: null,
         })),
         deleteUser: vi.fn(async (id: string) => {
@@ -162,6 +164,23 @@ describe('cleanupStaleScripthammerUsers (#50)', () => {
     // error logged (the payment_intents failure).
     expect(summary.usersRemoved).toBe(1);
     expect(summary.errorsLogged).toBe(1);
+  });
+
+  // #1631: one call with perPage 1000 left everything past the first page.
+  it('removes test users found on a later page', async () => {
+    const full = Array.from({ length: 200 }, (_, i) => ({
+      id: `real-${i}`,
+      email: `person-${i}@example.com`,
+    }));
+    const client = makeMockClient({
+      users: [],
+      pages: [full, [{ id: 'late', email: 'late@scripthammer.test' }]],
+    });
+
+    const summary = await cleanupStaleScripthammerUsers(client);
+
+    expect(deleteUserCalls).toEqual(['late']);
+    expect(summary.usersRemoved).toBe(1);
   });
 
   it('is a no-op when no @scripthammer.test users exist', async () => {
