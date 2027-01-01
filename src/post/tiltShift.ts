@@ -82,7 +82,10 @@ export function buildComposer(
     },
     setGrade(partial: Record<string, number>) {
       for (const [k, v] of Object.entries(partial)) {
-        const u = grade.uniforms[k] as { value: number } | undefined;
+        // ShaderPass clones the uniforms it is given: only the pass's own copy
+        // is drawn. The blur and grain settings still write to the originals
+        // (#1652).
+        const u = grade.pass.uniforms[k] as { value: number } | undefined;
         if (u) u.value = v;
       }
     },
