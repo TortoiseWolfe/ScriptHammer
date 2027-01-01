@@ -104,6 +104,29 @@ vi.mock('react-leaflet', () => ({
 // Comprehensive Supabase Client Mock
 // Enables tests to run without Supabase environment variables
 // =============================================================================
+// A write the test has not described fails (#1263). Succeeding by default let a
+// test pass whatever it wrote, or whether it should have written at all. The
+// chain is awaitable at every step, so `await from(t).insert(row)` fails too.
+function unmockedWrite(operation: string) {
+  const result = {
+    data: null,
+    error: {
+      message: `Unmocked Supabase write: ${operation}. Mock it in this test.`,
+    },
+  };
+  const chain = {
+    eq: vi.fn(() => chain),
+    in: vi.fn(() => chain),
+    match: vi.fn(() => chain),
+    select: vi.fn(() => chain),
+    single: vi.fn(() => chain),
+    maybeSingle: vi.fn(() => chain),
+    then: <T>(resolve: (value: typeof result) => T) =>
+      Promise.resolve(result).then(resolve),
+  };
+  return chain;
+}
+
 const mockSupabaseClient = {
   auth: {
     getSession: vi.fn(() =>
@@ -178,20 +201,10 @@ const mockSupabaseClient = {
       single: vi.fn(() => Promise.resolve({ data: null, error: null })),
       maybeSingle: vi.fn(() => Promise.resolve({ data: null, error: null })),
     })),
-    insert: vi.fn((data: unknown) => ({
-      select: vi.fn(() => ({
-        single: vi.fn(() => Promise.resolve({ data: {}, error: null })),
-      })),
-    })),
-    update: vi.fn((data: unknown) => ({
-      eq: vi.fn(() => Promise.resolve({ data: {}, error: null })),
-      match: vi.fn(() => Promise.resolve({ data: {}, error: null })),
-    })),
-    delete: vi.fn(() => ({
-      eq: vi.fn(() => Promise.resolve({ error: null })),
-      match: vi.fn(() => Promise.resolve({ error: null })),
-    })),
-    upsert: vi.fn(() => Promise.resolve({ data: {}, error: null })),
+    insert: vi.fn(() => unmockedWrite(`${table}.insert`)),
+    update: vi.fn(() => unmockedWrite(`${table}.update`)),
+    delete: vi.fn(() => unmockedWrite(`${table}.delete`)),
+    upsert: vi.fn(() => unmockedWrite(`${table}.upsert`)),
   })),
   channel: vi.fn((name: string) => {
     const channel = {
@@ -212,22 +225,18 @@ const mockSupabaseClient = {
   getChannels: vi.fn(() => []),
   storage: {
     from: vi.fn((bucket: string) => ({
-      upload: vi.fn((path: string, file: unknown) =>
-        Promise.resolve({ data: { path }, error: null })
-      ),
+      upload: vi.fn(() => unmockedWrite(`storage ${bucket}.upload`)),
       getPublicUrl: vi.fn((path: string) => ({
         data: { publicUrl: `https://example.com/storage/${bucket}/${path}` },
       })),
-      remove: vi.fn((paths: string[]) => Promise.resolve({ error: null })),
+      remove: vi.fn(() => unmockedWrite(`storage ${bucket}.remove`)),
       download: vi.fn((path: string) =>
         Promise.resolve({ data: new Blob(), error: null })
       ),
       list: vi.fn(() => Promise.resolve({ data: [], error: null })),
     })),
   },
-  rpc: vi.fn((fn: string, params?: unknown) =>
-    Promise.resolve({ data: null, error: null })
-  ),
+  rpc: vi.fn((fn: string) => unmockedWrite(`rpc ${fn}`)),
 };
 
 // Mock Supabase client modules for unit tests
@@ -242,6 +251,8 @@ vi.mock('@/lib/supabase/client', () => ({
   // no form test could get past that line to the auth call, and none did until #1245.
   setSessionPersistence: vi.fn(),
   getSessionPersistence: vi.fn(() => false),
+  isSupabaseOnline: vi.fn(() => Promise.resolve(false)),
+  onConnectionChange: vi.fn(() => () => {}),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
