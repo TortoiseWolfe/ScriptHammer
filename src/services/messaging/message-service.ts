@@ -85,10 +85,59 @@ const conversationCache = new Map<
 >();
 
 // Cache derived shared secrets so sendMessage can encrypt offline.
-// Keyed by recipientId. Invalidated when the sender's CryptoKey
-// object reference changes (new key derivation = new object).
-const sharedSecretCache = new Map<string, CryptoKey>();
+// Keyed by recipientId, and reused only while the recipient's public key is the
+// one it was derived from: signing in on a new device gives them a new key pair
+// (#1606). Cleared when the sender's CryptoKey object reference changes (new key
+// derivation = new object).
+const sharedSecretCache = new Map<
+  string,
+  { publicKeyId: string; secret: CryptoKey }
+>();
 let cachedSenderPrivateKey: CryptoKey | null = null;
+
+/** The shared secret for the recipient's current public key. */
+async function sharedSecretFor(
+  recipientId: string,
+  privateKey: CryptoKey
+): Promise<CryptoKey> {
+  const cached = sharedSecretCache.get(recipientId);
+
+  // Asked on every send: online this reads the newest unrevoked key, offline
+  // the last one seen.
+  let publicKey: JsonWebKey | null;
+  try {
+    publicKey = await keyManagementService.getUserPublicKey(recipientId);
+  } catch (error) {
+    // A weak connection must not lose the message. Encrypt with the last key
+    // seen, so that it can still be queued.
+    if (cached) return cached.secret;
+    throw error;
+  }
+
+  if (!publicKey) {
+    throw new ValidationError(
+      "This person needs to sign in before you can message them. Messages cannot be delivered until they've logged in at least once to set up encryption.",
+      'conversation_id'
+    );
+  }
+
+  const publicKeyId = `${publicKey.x}.${publicKey.y}`;
+  if (cached?.publicKeyId === publicKeyId) return cached.secret;
+
+  const publicKeyCrypto = await crypto.subtle.importKey(
+    'jwk',
+    publicKey,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+  const secret = await encryptionService.deriveSharedSecret(
+    privateKey,
+    publicKeyCrypto
+  );
+  sharedSecretCache.set(recipientId, { publicKeyId, secret });
+  return secret;
+}
 
 /**
  * Move a cached group onto its new key version (#1247 B2).
@@ -326,37 +375,12 @@ export class MessageService {
           cachedSenderPrivateKey = senderKeys.privateKey;
         }
 
-        // Get or derive shared secret for this recipient
-        let sharedSecret = sharedSecretCache.get(recipientId) ?? null;
-        const sharedSecretSource = sharedSecret ? 'cache' : 'derive';
-        if (!sharedSecret) {
-          const recipientPublicKey =
-            await keyManagementService.getUserPublicKey(recipientId);
-
-          if (!recipientPublicKey) {
-            throw new ValidationError(
-              "This person needs to sign in before you can message them. Messages cannot be delivered until they've logged in at least once to set up encryption.",
-              'conversation_id'
-            );
-          }
-
-          const recipientPublicKeyCrypto = await crypto.subtle.importKey(
-            'jwk',
-            recipientPublicKey,
-            { name: 'ECDH', namedCurve: 'P-256' },
-            false,
-            []
-          );
-
-          sharedSecret = await encryptionService.deriveSharedSecret(
-            senderKeys.privateKey,
-            recipientPublicKeyCrypto
-          );
-          sharedSecretCache.set(recipientId, sharedSecret);
-        }
+        const sharedSecret = await sharedSecretFor(
+          recipientId,
+          senderKeys.privateKey
+        );
 
         logger.debug('sendMessage sharedSecret', {
-          source: sharedSecretSource,
           recipientIdPrefix: recipientId.slice(0, 8),
           online: navigator.onLine,
         });

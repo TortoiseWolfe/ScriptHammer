@@ -353,6 +353,73 @@ describe('MessageService', () => {
       ).toBeGreaterThanOrEqual(3);
     });
 
+    // #1606: a recipient who signs in on a new device gets a new key pair.
+    describe('when the recipient has rotated their key', () => {
+      const NEW_PUBLIC_JWK = { ...DUMMY_PUBLIC_JWK, x: 'new-x', y: 'new-y' };
+      const oldSecret = { id: 'old' } as unknown as CryptoKey;
+      const newSecret = { id: 'new' } as unknown as CryptoKey;
+      let insertError: { message: string } | null;
+
+      const send = () =>
+        messageService.sendMessage({
+          conversation_id: CONVERSATION_ID,
+          content: 'hello',
+        });
+      const keyUsed = () => encryptionService.encryptMessage.mock.lastCall[1];
+
+      beforeEach(() => {
+        insertError = null;
+        mockMsgFrom.mockImplementation((table: string) => {
+          if (table === 'conversations') {
+            return createMockQueryBuilder(baseConv, null);
+          }
+          return createMockQueryBuilder({ id: MESSAGE_ID }, insertError);
+        });
+        // Reset, not clear: an unused queued value would reach the next test.
+        encryptionService.deriveSharedSecret
+          .mockReset()
+          .mockResolvedValueOnce(oldSecret)
+          .mockResolvedValueOnce(newSecret);
+      });
+
+      it('derives once while the key is unchanged', async () => {
+        await send();
+        await send();
+
+        expect(encryptionService.deriveSharedSecret).toHaveBeenCalledTimes(1);
+        expect(keyUsed()).toBe(oldSecret);
+      });
+
+      it('encrypts the next message to the new key', async () => {
+        await send();
+        keyManagementService.getUserPublicKey.mockResolvedValue(NEW_PUBLIC_JWK);
+        await send();
+
+        expect(encryptionService.deriveSharedSecret).toHaveBeenCalledTimes(2);
+        expect(keyUsed()).toBe(newSecret);
+      });
+
+      it('still queues the message when the key lookup fails', async () => {
+        await send();
+        keyManagementService.getUserPublicKey.mockRejectedValue(
+          new Error('network')
+        );
+        insertError = { message: 'network' };
+
+        const result = await send();
+
+        expect(result.queued).toBe(true);
+        expect(keyUsed()).toBe(oldSecret);
+      });
+
+      it('refuses to use a cached key once the recipient has none', async () => {
+        await send();
+        keyManagementService.getUserPublicKey.mockResolvedValue(null);
+
+        await expect(send()).rejects.toThrow('needs to sign in');
+      });
+    });
+
     it('queues the message when offline', async () => {
       setOnline(false);
       mockMsgFrom.mockImplementation((table: string) => {
