@@ -69,25 +69,19 @@ describe('CacheService', () => {
       expect(cached).toHaveLength(3);
     });
 
-    it('should replace existing cached messages for conversation', async () => {
-      // Cache initial messages
-      const initial = [createMockMessage('msg-1', 'conv-123')];
-      await service.cacheMessages('conv-123', initial);
-
-      // Cache new messages (should replace old ones)
-      const updated = [
+    it('should keep earlier pages when another is cached (#1625)', async () => {
+      await service.cacheMessages('conv-123', [
         createMockMessage('msg-2', 'conv-123'),
-        createMockMessage('msg-3', 'conv-123'),
-      ];
-      await service.cacheMessages('conv-123', updated);
+      ]);
+      await service.cacheMessages('conv-123', [
+        createMockMessage('msg-1', 'conv-123'),
+        { ...createMockMessage('msg-2', 'conv-123'), edited: true },
+      ]);
 
-      const cached = await messagingDb.messaging_cached_messages
-        .where('conversation_id')
-        .equals('conv-123')
-        .toArray();
+      const cached = await service.getCachedMessages('conv-123');
 
-      expect(cached).toHaveLength(2);
-      expect(cached.map((m) => m.id)).toEqual(['msg-2', 'msg-3']);
+      expect(cached.map((m) => m.id).sort()).toEqual(['msg-1', 'msg-2']);
+      expect(cached.find((m) => m.id === 'msg-2')?.edited).toBe(true);
     });
 
     it('should return 0 when caching empty array', async () => {
@@ -142,6 +136,23 @@ describe('CacheService', () => {
 
       expect(retrieved[0].id).toBe('msg-1'); // Oldest first
       expect(retrieved[1].id).toBe('msg-2');
+    });
+
+    it('should return the newest by sequence number, not by id (#1625)', async () => {
+      // Ids run opposite to the order the messages were sent in.
+      await service.cacheMessages(
+        'conv-123',
+        ['d', 'c', 'b', 'a'].map((id, i) => ({
+          ...createMockMessage(id, 'conv-123'),
+          sequence_number: i + 1,
+        }))
+      );
+
+      const newest = await service.getCachedMessages('conv-123', 2);
+      const older = await service.getCachedMessages('conv-123', 2, 3);
+
+      expect(newest.map((m) => m.sequence_number)).toEqual([3, 4]);
+      expect(older.map((m) => m.sequence_number)).toEqual([1, 2]);
     });
 
     it('should limit results to specified limit', async () => {

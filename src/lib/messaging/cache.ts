@@ -48,27 +48,13 @@ export class CacheService {
       ...msg,
     }));
 
-    // Wrap delete + bulkAdd in a single Dexie transaction. Without this, a
-    // tab close (or process kill) between the delete and the bulkAdd left
-    // the cache empty — and since this code runs precisely when the user
-    // is going offline, the next session would open a conversation and see
-    // no history at all.
-    await messagingDb.transaction(
-      'rw',
-      messagingDb.messaging_cached_messages,
-      async () => {
-        await messagingDb.messaging_cached_messages
-          .where('conversation_id')
-          .equals(conversationId)
-          .delete();
+    // Merged, not replaced: a page of older messages must not throw away the
+    // newer ones saved before it (#1625). bulkPut overwrites by id, so edits
+    // and soft deletes still land.
+    await messagingDb.messaging_cached_messages.bulkPut(cachedMessages);
 
-        await messagingDb.messaging_cached_messages.bulkAdd(cachedMessages);
-      }
-    );
-
-    // Cleanup old cache entries (older than 30 days). Outside the
-    // transaction above so a stale-entry sweep failure can't roll back
-    // the freshly-cached payload.
+    // Cleanup old cache entries (older than 30 days). A sweep failure
+    // here can't roll back the freshly-cached payload.
     await this.clearOldCache();
 
     return cachedMessages.length;
@@ -79,10 +65,11 @@ export class CacheService {
    * Task: T164
    *
    * Retrieves cached messages for offline viewing. Messages are returned
-   * in chronological order (oldest first).
+   * in chronological order (oldest first), and are the newest ones saved.
    *
    * @param conversationId - Conversation ID to retrieve messages for
    * @param limit - Maximum number of messages to retrieve (default: 50)
+   * @param before - Only messages with a lower sequence number than this
    * @returns Promise<CachedMessage[]> - Array of cached messages
    *
    * @example
@@ -96,17 +83,21 @@ export class CacheService {
    */
   async getCachedMessages(
     conversationId: string,
-    limit: number = CACHE_CONFIG.PAGINATION_PAGE_SIZE
+    limit: number = CACHE_CONFIG.PAGINATION_PAGE_SIZE,
+    before: number | null = null
   ): Promise<CachedMessage[]> {
+    // The index orders by id, which is random, so sort on the sequence number
+    // before cutting to the limit.
     const messages = await messagingDb.messaging_cached_messages
       .where('conversation_id')
       .equals(conversationId)
-      .reverse() // Get newest first
-      .limit(limit)
-      .toArray();
+      .sortBy('sequence_number');
+    const older =
+      before === null
+        ? messages
+        : messages.filter((m) => m.sequence_number < before);
 
-    // Return in chronological order (oldest first)
-    return messages.reverse();
+    return older.slice(-limit);
   }
 
   /**

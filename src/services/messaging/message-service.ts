@@ -535,7 +535,8 @@ export class MessageService {
       if (!navigator.onLine) {
         const cachedMessages = await cacheService.getCachedMessages(
           conversationId,
-          limit
+          limit,
+          cursor
         );
 
         // If we have cached messages, return them (already in Message format)
@@ -543,7 +544,8 @@ export class MessageService {
         // Fall through to normal decryption logic below with cached messages
         if (cachedMessages.length > 0) {
           // Use cached messages variable in place of database query result
-          messages = cachedMessages;
+          // Newest first, like a page from the server.
+          messages = [...cachedMessages].reverse();
           hasMore = false; // Can't determine has_more from cache
           messagesToDecrypt = messages;
 
@@ -585,11 +587,12 @@ export class MessageService {
           // Failed to fetch - try cache fallback
           const cachedMessages = await cacheService.getCachedMessages(
             conversationId,
-            limit
+            limit,
+            cursor
           );
 
           if (cachedMessages.length > 0) {
-            messages = cachedMessages;
+            messages = [...cachedMessages].reverse();
             hasMore = false;
             messagesToDecrypt = messages;
           } else {
