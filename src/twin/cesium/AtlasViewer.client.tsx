@@ -21,10 +21,12 @@ import 'cesium/Build/Cesium/Widgets/widgets.css';
 import {
   loadManifest,
   loadSiteJson,
+  loadWarehouseModels,
   type Building,
   type TerrainGrid,
 } from '@/lib/manifest';
 import { createBakedTerrainProvider, sampleEllipsoidalM } from './terrain';
+import { addSurveyModels } from './survey-models';
 import { fetchLiveBuildings, atlasBoxFor } from './overpass';
 import {
   landmarkStops,
@@ -464,6 +466,24 @@ export default function AtlasViewer({ slug }: { slug: string }) {
         rebuildTourRef.current = buildTour;
         setReady(true);
         setStatus('');
+
+        // Our own models, placed from their survey anchors. Not awaited: the
+        // map is ready without them. None ship switched on today.
+        void loadWarehouseModels(slug)
+          .then((info) =>
+            info && !disposed
+              ? addSurveyModels(
+                  v2,
+                  slug,
+                  info,
+                  manifest.geoidOffsetM ?? 0,
+                  () => disposed
+                )
+              : undefined
+          )
+          .catch((e: unknown) =>
+            console.warn('[atlas] models.json ignored:', e)
+          );
 
         // Then widen to the baked civic extent (#292's default path — this
         // only becomes a LIVE Overpass fetch behind ?live). The baked box is a

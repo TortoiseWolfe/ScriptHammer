@@ -403,6 +403,13 @@ export interface WarehouseModelEntry {
   yawDeg?: number;
   scale?: number;
   yOffset?: number;
+  /** Set on our own models: the model's origin in the laser survey's frame.
+   *  Both viewers then place it from this (src/lib/survey-placement.ts), and
+   *  its glTF axes are the survey's: +x grid east, +y up, +z grid south. */
+  survey?: { x: number; y: number; z: number };
+  /** Runtime height of the model's origin. Set by walk mode for survey-placed
+   *  models; absent ⇒ the model is seated on the terrain. */
+  y?: number;
   /** Post-abstraction LOD0 bbox size [x, y, z] metres (#259 iter 5) — drives
    *  size-aware fly-to framing. Optional: absent on sets emitted without a
    *  local report.json; consumers must fall back. */

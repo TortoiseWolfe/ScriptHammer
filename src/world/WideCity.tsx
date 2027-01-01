@@ -31,6 +31,7 @@ import Roads from './Roads';
 import CityProps from './CityProps';
 import WarehouseModels, { type ModelColliderRegistry } from './WarehouseModels';
 import { elevationAt, minElevation } from './terrainSample';
+import { toWideModels } from './model-placement';
 import { buildAddressIndex, type IndexedAddress } from '@/lib/twin-location';
 import { buildingLabelOf } from '@/lib/osm-tags';
 import {
@@ -253,21 +254,17 @@ export default function WideCity({
   // buildings/streets are (narrow enuToLonLat → wide lonLatToEnu), so they land
   // at their true locations. Hook stays above the early return (rules of hooks).
   const wideModels = useMemo<WarehouseModelsInfo | null>(() => {
-    if (!warehouseModels) return null;
-    const narrowProj = createProjection(manifest.box, manifest.vectorOffsetM);
-    const wideProj = createProjection(
-      manifest.atlasBox ?? manifest.box,
-      manifest.vectorOffsetM
+    if (!warehouseModels || !data) return null;
+    return toWideModels(
+      warehouseModels,
+      createProjection(manifest.box, manifest.vectorOffsetM),
+      createProjection(
+        manifest.atlasBox ?? manifest.box,
+        manifest.vectorOffsetM
+      ),
+      minElevation(data.grid)
     );
-    return {
-      ...warehouseModels,
-      models: warehouseModels.models.map((e) => {
-        const [lon, lat] = narrowProj.enuToLonLat(e.x, e.z);
-        const [wx, wz] = wideProj.lonLatToEnu(lon, lat);
-        return { ...e, x: wx, z: wz };
-      }),
-    };
-  }, [warehouseModels, manifest]);
+  }, [warehouseModels, manifest, data]);
 
   // Hide the massing box under each landmark GLB so the model IS the building
   // there (no double geometry) — mirrors TwinWorld's narrow visibleBuildings.
